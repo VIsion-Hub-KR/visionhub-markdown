@@ -1,0 +1,15 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "main-window",
+  "description": "Local document windows with event listening, window theme/title and page zoom; file access is through constrained Rust commands.",
+  "windows": [
+    "main",
+    "linked-*"
+  ],
+  "permissions": [
+    "core:event:default",
+    "core:window:allow-set-title",
+    "core:window:allow-set-theme",
+    "core:webview:allow-set-webview-zoom"
+  ]
+}

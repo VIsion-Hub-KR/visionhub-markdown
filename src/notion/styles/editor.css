@@ -1,0 +1,980 @@
+/* Notion식 블록 편집기 모양 — 설계 §4 DOM 계약 기준.
+   근거: REA 본문 §5(간격)·§6(색)·§7(메뉴)·§8(콜아웃·인용)·§9(움직임)·§10(안내 글),
+   추가측정 §3-8~§3-11, 부록6B §2-1·§2-2, 부록6C §2, 부록6D D1~D12,
+   원자료 200 Work/QA/CL_REA_notion_all_light.json·cq_light.json, 검수 raw audit_2·audit_3.
+   간격 모델: 블록 margin 0, 간격은 블록 padding(--nb-pt/--nb-pb/--nb-px)이 만듭니다(REA §5-1). */
+@import './tokens.css';
+@import 'katex/dist/katex.min.css';
+
+/* ── 페이지 틀 ─────────────────────────────────────────────── */
+.nb-editor {
+  --nb-font: ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI Variable Display', 'Segoe UI', Helvetica, 'Apple Color Emoji', Arial, sans-serif, 'Segoe UI Emoji', 'Segoe UI Symbol';
+  --nb-mono: SFMono-Regular, Menlo, Consolas, 'PT Mono', 'Liberation Mono', Courier, monospace;
+  --nb-fs: 16px;
+  --nb-lh: 24px;
+  --nb-page-pad-x: 96px; /* REA §17-2 A: 좌우 여백 96 */
+  --nb-doc-pad-top: 16px; /* REA §5-5: 제목 아래 → 첫 블록 16 */
+  --nb-doc-pad-bottom: 30vh;
+  position: relative;
+  padding-inline: var(--nb-page-pad-x);
+  background: var(--nb-bg);
+  color: var(--nb-text);
+  font-family: var(--nb-font);
+  font-size: var(--nb-fs);
+  line-height: var(--nb-lh);
+  font-weight: 400;
+  caret-color: var(--nb-caret);
+}
+@media (max-width: 700px) { .nb-editor { --nb-page-pad-x: 24px; } }
+.nb-editor *, .nb-overlay * { box-sizing: border-box; }
+/* 본문 열 720 고정(REA §0-1·§5-5) */
+.nb-doc {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: var(--nb-doc-pad-top) 0 var(--nb-doc-pad-bottom);
+  outline: none;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  word-break: break-word;
+  font-variant-ligatures: none;
+}
+.nb-doc *::selection { background: var(--nb-selection); }
+.nb-doc .ProseMirror-selectednode { outline: none; }
+.nb-doc.ProseMirror-hideselection *::selection { background: transparent; }
+.nb-doc.ProseMirror-hideselection { caret-color: transparent; }
+
+/* ── 블록 상자 ─────────────────────────────────────────────── */
+/* 문단: 위아래 6, 좌우 6. 글 상자 = 줄 높이 + 위아래 2(28). 글자 x 8 (REA §5-2) */
+.nb-block {
+  --nb-pt: 6px;
+  --nb-pb: 6px;
+  --nb-px: 6px;
+  position: relative;
+  isolation: isolate;
+  margin: 0;
+  padding: var(--nb-pt) var(--nb-px) var(--nb-pb);
+}
+.nb-content {
+  position: relative;
+  min-width: 0;
+  margin: 0;
+  padding: 2px;
+}
+/* 문단 자식: 블록 x 30, 글자 38 (REA §5-1, 검수2 S03) */
+.nb-children { margin: 0; padding: 0 0 0 24px; }
+
+/* 블록 배경(_bg): 글 상자·자식 영역만, 좌우 6 안쪽, 모서리 6 (REA §6-3, 부록6D D12) */
+.nb-block[data-color$='_bg']::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  top: var(--nb-pt);
+  right: var(--nb-px);
+  bottom: var(--nb-pb);
+  left: var(--nb-px);
+  border-radius: 6px;
+  background: var(--nb-block-bg);
+}
+.nb-block[data-color='gray_bg'] { --nb-block-bg: var(--nb-gray-block-bg); }
+.nb-block[data-color='brown_bg'] { --nb-block-bg: var(--nb-brown-block-bg); }
+.nb-block[data-color='orange_bg'] { --nb-block-bg: var(--nb-orange-block-bg); }
+.nb-block[data-color='yellow_bg'] { --nb-block-bg: var(--nb-yellow-block-bg); }
+.nb-block[data-color='green_bg'] { --nb-block-bg: var(--nb-green-block-bg); }
+.nb-block[data-color='blue_bg'] { --nb-block-bg: var(--nb-blue-block-bg); }
+.nb-block[data-color='purple_bg'] { --nb-block-bg: var(--nb-purple-block-bg); }
+.nb-block[data-color='pink_bg'] { --nb-block-bg: var(--nb-pink-block-bg); }
+.nb-block[data-color='red_bg'] { --nb-block-bg: var(--nb-red-block-bg); }
+.nb-block[data-type='callout'][data-color='gray_bg'] { --nb-block-bg: var(--nb-gray-callout-bg); } /* 회색 콜아웃만 다른 배경 [측정 2026-12-02 메인 세션 M4] */
+
+/* 글자색(블록·글자 공통). 인용 선·밑줄·취소선은 글자색을 따라감(REA §6-1, §8-1) */
+.nb-doc [data-color='gray'] { color: var(--nb-gray); }
+.nb-doc [data-color='brown'] { color: var(--nb-brown); }
+.nb-doc [data-color='orange'] { color: var(--nb-orange); }
+.nb-doc [data-color='yellow'] { color: var(--nb-yellow); }
+.nb-doc [data-color='green'] { color: var(--nb-green); }
+.nb-doc [data-color='blue'] { color: var(--nb-blue); }
+.nb-doc [data-color='purple'] { color: var(--nb-purple); }
+.nb-doc [data-color='pink'] { color: var(--nb-pink); }
+.nb-doc [data-color='red'] { color: var(--nb-red); }
+
+/* ── 글 서식(인라인) — REA §6-1, 부록6C §2-5~§2-7 ───────────── */
+.nb-doc :is(strong, b) { font-weight: 600; }
+.nb-doc em { font-style: italic; }
+.nb-doc u { text-decoration: underline; text-decoration-thickness: 0.05em; text-underline-offset: 0.1em; }
+.nb-doc :is(s, del) { text-decoration: line-through; }
+.nb-doc code.nb-inline-code,
+.nb-doc :not(pre) > code {
+  font-family: var(--nb-mono);
+  font-size: 85%;
+  line-height: normal;
+  color: var(--nb-inline-code-text);
+  background: var(--nb-inline-code-bg);
+  padding: 0.2em 0.4em;
+  border-radius: 4px;
+}
+.nb-doc a {
+  color: inherit;
+  opacity: 0.7;
+  text-decoration: underline;
+  text-decoration-color: var(--nb-link-underline);
+  text-decoration-thickness: 0.05em;
+  text-underline-offset: 0.1em;
+  cursor: pointer;
+}
+/* 글자 배경(반투명). 표 칸은 블록 배경(부록6D D1-17) */
+.nb-doc span[data-color='gray_bg'] { background: var(--nb-gray-inline-bg); }
+.nb-doc span[data-color='brown_bg'] { background: var(--nb-brown-inline-bg); }
+.nb-doc span[data-color='orange_bg'] { background: var(--nb-orange-inline-bg); }
+.nb-doc span[data-color='yellow_bg'] { background: var(--nb-yellow-inline-bg); }
+.nb-doc span[data-color='green_bg'] { background: var(--nb-green-inline-bg); }
+.nb-doc span[data-color='blue_bg'] { background: var(--nb-blue-inline-bg); }
+.nb-doc span[data-color='purple_bg'] { background: var(--nb-purple-inline-bg); }
+.nb-doc span[data-color='pink_bg'] { background: var(--nb-pink-inline-bg); }
+.nb-doc span[data-color='red_bg'] { background: var(--nb-red-inline-bg); }
+.nb-doc .nb-raw-inline { font-family: var(--nb-mono); font-size: 85%; color: var(--nb-text-secondary); }
+/* 멘션 토큰 — 부록6C §6·§6-1 [측정 2026-12-02 메인 세션 M6]. 날짜·사람 등: "@"(60%) + 이름, 보조 글자색, 굵기 400,
+   배경·밑줄 없음. 페이지: 아이콘 칸 1.25em(text-top, 오른쪽 0.5em) + 작은 화살표 1em, 제목 굵기 500 밑줄 0.8px·10% */
+.nb-doc .nb-mention { border-radius: 3px; }
+.nb-doc .nb-mention-page, .nb-doc[contenteditable='true'] .nb-mention-date { cursor: pointer; } /* 링크 열기, 날짜 편집 창 */
+.nb-doc .nb-mention:not(.nb-mention-page) { color: var(--nb-text-secondary); font-weight: 400; background: none; text-decoration: none; }
+.nb-doc .nb-mention-at { color: var(--nb-mention-at); }
+.nb-doc .nb-mention-page { color: var(--nb-text); opacity: 1; text-decoration: none; } /* `.nb-doc a`의 0.7·밑줄을 쓰지 않음 */
+.nb-doc .nb-mention-icon {
+  display: inline-block;
+  vertical-align: text-top;
+  width: 1.25em;
+  height: 1.25em;
+  white-space: nowrap;
+  position: relative;
+  margin-inline-end: 0.5em;
+}
+.nb-doc .nb-mention-page-icon { display: block; width: 1.25em; height: 1.25em; fill: var(--nb-mention-page-icon); }
+.nb-doc .nb-mention-arrow {
+  display: block;
+  position: absolute;
+  inset-inline-end: -0.25em;
+  bottom: -0.2em;
+  width: 1em;
+  height: 1em;
+  fill: var(--nb-mention-arrow);
+  stroke: var(--nb-mention-arrow-stroke); /* 밝은 = 흰색, 어두운 = rgb(32, 32, 32) [M6·M11] */
+  stroke-width: 1.5;
+  paint-order: stroke;
+}
+.nb-doc .nb-mention-title {
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-color: var(--nb-mention-underline);
+  text-decoration-thickness: 0.8px;
+  text-underline-offset: 10%;
+}
+.nb-doc .nb-mention.ProseMirror-selectednode { background: var(--nb-selection); } /* 추론: 선택된 토큰 표시 */
+/* `/` 입력 표시 — 추가측정 §3-10. `@` 입력 표시도 같음(부록6C §6) */
+.nb-doc :is(.nb-slash-query, .nb-mention-query) {
+  background: var(--nb-slash-mark-bg);
+  outline: 5.5px solid var(--nb-slash-mark-bg);
+  border-radius: 0.5px;
+}
+.nb-doc .nb-slash-query[data-hint]::after { content: attr(data-hint); color: var(--nb-menu-hint); pointer-events: none; }
+
+/* ── 안내 글 — 추가측정 §3-9. 빈 글 칸 위에 겹쳐 그려 커서가 맨 앞에 남음 ── */
+.nb-doc [data-empty][data-placeholder]::before {
+  content: attr(data-placeholder);
+  position: absolute;
+  inset: 0;
+  padding: inherit;
+  color: var(--nb-placeholder);
+  pointer-events: none;
+  user-select: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.nb-text { position: relative; }
+
+/* ── 제목 — REA §5-2 ───────────────────────────────────────── */
+.nb-block[data-type='heading'] { --nb-pt: 30px; }
+.nb-block[data-type='heading']:is([data-level='2'], :has(> .nb-content[data-level='2'])) { --nb-pt: 26px; }
+.nb-block[data-type='heading']:is([data-level='3'], :has(> .nb-content[data-level='3'])) { --nb-pt: 22px; }
+.nb-block[data-type='heading']:is([data-level='4'], :has(> .nb-content[data-level='4'])) { --nb-pt: 18px; }
+.nb-block[data-type='heading'] > .nb-content { --nb-hlh: 39px; font-size: 30px; line-height: 39px; font-weight: 600; }
+.nb-block[data-type='heading']:is([data-level='2'], :has(> .nb-content[data-level='2'])) > .nb-content { --nb-hlh: 31.2px; font-size: 24px; line-height: 31.2px; }
+.nb-block[data-type='heading']:is([data-level='3'], :has(> .nb-content[data-level='3'])) > .nb-content { --nb-hlh: 26px; font-size: 20px; line-height: 26px; }
+.nb-block[data-type='heading']:is([data-level='4'], :has(> .nb-content[data-level='4'])) > .nb-content { --nb-hlh: 23.4px; font-size: 18px; line-height: 23.4px; }
+/* 앱 규칙: 색 지정이 없는 제목2·3·4만 앱 노랑·파랑·회색 배경(src/styles.css 변수).
+   칠하는 곳은 제목 글 상자(좌우 6 안쪽, 모서리 6)뿐. 토글 제목의 자식은 칠하지 않음 */
+.nb-block[data-type='heading']:not([data-color]:not([data-color=''])) > .nb-content:is([data-level='2'], [data-level='3'], [data-level='4']) { border-radius: 6px; }
+.nb-block[data-type='heading']:not([data-color]:not([data-color=''])) > .nb-content[data-level='2'] { background: var(--nb-heading-h2-bg); }
+.nb-block[data-type='heading']:not([data-color]:not([data-color=''])) > .nb-content[data-level='3'] { background: var(--nb-heading-h3-bg); }
+.nb-block[data-type='heading']:not([data-color]:not([data-color=''])) > .nb-content[data-level='4'] { background: var(--nb-heading-h4-bg); }
+
+/* 토글 제목: 삼각형 버튼 24×24(블록+8, 첫 줄 세로 가운데), 글 상자 x 32, 자식 x 32 (부록6D D4) */
+.nb-block[data-type='heading'] > .nb-content[data-toggle='true'] { display: flex; align-items: flex-start; padding: 0 0 0 2px; }
+.nb-block[data-type='heading'] > .nb-content[data-toggle='true'] > .nb-text { flex: 1 1 auto; min-width: 0; padding: 2px; }
+.nb-block[data-type='heading'] > .nb-content[data-toggle='true'] > .nb-marker {
+  --nb-tri-x: 12.4px; /* 칠한 삼각형 16.2~24.6 → 버튼 가운데(검수2 S27) */
+  --nb-tri-y: calc(var(--nb-hlh) / 2 + 2px);
+  height: calc(var(--nb-hlh) + 4px);
+}
+.nb-block[data-type='heading'] > .nb-content[data-toggle='true'][data-empty]::before { padding: 2px 2px 2px 28px; }
+.nb-block[data-type='heading'] > .nb-content[data-toggle='true'] ~ .nb-children { padding-left: 26px; }
+.nb-block[data-type='heading'] > .nb-content[data-toggle='true']:not([data-open='true']) ~ .nb-children { display: none; }
+
+/* ── 목록·할 일·토글 — REA §5-3 묶음 규칙 ─────────────────────── */
+/* 묶음 = 이어지는 글머리·번호·할 일·토글(종류 무관). 첫 6/1, 중간 1/1, 마지막 1/6, 하나 6/6 */
+.nb-block:is([data-type='bulleted'], [data-type='numbered'], [data-type='todo'], [data-type='toggle']) { --nb-pt: 1px; --nb-pb: 1px; }
+.nb-block:is([data-type='bulleted'], [data-type='numbered'], [data-type='todo'], [data-type='toggle']):first-child,
+:not(.nb-block:is([data-type='bulleted'], [data-type='numbered'], [data-type='todo'], [data-type='toggle'])) + .nb-block:is([data-type='bulleted'], [data-type='numbered'], [data-type='todo'], [data-type='toggle']) { --nb-pt: 6px; }
+.nb-block:is([data-type='bulleted'], [data-type='numbered'], [data-type='todo'], [data-type='toggle']):not(:has(+ .nb-block:is([data-type='bulleted'], [data-type='numbered'], [data-type='todo'], [data-type='toggle']))) { --nb-pb: 6px; }
+/* 목록 항목의 하위 항목: 위 2, 아래 0(토글 자식은 일반 묶음 규칙) */
+.nb-block:is([data-type='bulleted'], [data-type='numbered'], [data-type='todo']) > .nb-children > .nb-block:is([data-type='bulleted'], [data-type='numbered'], [data-type='todo'], [data-type='toggle']) { --nb-pt: 2px; --nb-pb: 0px; }
+
+/* 줄: 왼쪽 2 + 표식 24 + 글 상자(안쪽 2 0 2 6). 글자 x 38, 자식 x 32 */
+.nb-block:is([data-type='bulleted'], [data-type='numbered'], [data-type='todo'], [data-type='toggle']) > .nb-content {
+  display: flex;
+  align-items: flex-start;
+  padding: 0 0 0 2px;
+}
+.nb-block:is([data-type='bulleted'], [data-type='numbered'], [data-type='todo'], [data-type='toggle']) > .nb-content > .nb-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 2px 0 2px 6px;
+}
+.nb-block:is([data-type='bulleted'], [data-type='numbered'], [data-type='todo'], [data-type='toggle']) > .nb-content[data-empty]::before { padding: 2px 0 2px 32px; }
+.nb-block:is([data-type='bulleted'], [data-type='numbered'], [data-type='todo'], [data-type='toggle']) > .nb-children { padding-left: 26px; }
+.nb-marker {
+  position: relative;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  width: 24px;
+  height: calc(var(--nb-lh) + 4px);
+  padding: 2px 0;
+  user-select: none;
+  -webkit-user-select: none;
+}
+/* 글머리: 24px Arial 기호, 상자 x 8(왼쪽 맞춤). 기호는 이어진 글머리 부모 수로 •◦▪ 순환(목록 형식 "기본").
+   토글·인용·콜아웃 안 글머리는 •(검수 raw audit_2 pseudoBefore content) */
+.nb-block[data-type='bulleted'] > .nb-content > .nb-marker::before {
+  content: '•';
+  font-family: Arial, sans-serif;
+  font-size: 24px;
+  line-height: 24px;
+}
+.nb-block[data-type='bulleted'] > .nb-children > .nb-block[data-type='bulleted'] > .nb-content:not([data-bullet]) > .nb-marker::before,
+.nb-block[data-type='bulleted'] > .nb-children > .nb-block[data-type='bulleted'] > .nb-children > .nb-block[data-type='bulleted'] > .nb-children > .nb-block[data-type='bulleted'] > .nb-children > .nb-block[data-type='bulleted'] > .nb-content:not([data-bullet]) > .nb-marker::before { content: '◦'; }
+.nb-block[data-type='bulleted'] > .nb-children > .nb-block[data-type='bulleted'] > .nb-children > .nb-block[data-type='bulleted'] > .nb-content:not([data-bullet]) > .nb-marker::before,
+.nb-block[data-type='bulleted'] > .nb-children > .nb-block[data-type='bulleted'] > .nb-children > .nb-block[data-type='bulleted'] > .nb-children > .nb-block[data-type='bulleted'] > .nb-children > .nb-block[data-type='bulleted'] > .nb-children > .nb-block[data-type='bulleted'] > .nb-content:not([data-bullet]) > .nb-marker::before { content: '▪'; }
+.nb-block[data-type='bulleted'] > .nb-children > .nb-block[data-type='bulleted'] > .nb-children > .nb-block[data-type='bulleted'] > .nb-children > .nb-block[data-type='bulleted'] > .nb-content:not([data-bullet]) > .nb-marker::before { content: '•'; }
+/* 목록 형식 속이 찬 원·속이 빈 원·정사각형: 깊이와 상관없이 한 기호 (부록6D D11, [측정 2026-12-02 메인 세션 M2]).
+   data-bullet = 자기 형식 또는 같은 목록 첫 항목의 형식(numbering.ts). 하위 항목은 물려받지 않는다. [측정 2026-12-02 메인 세션 M3] */
+.nb-block[data-type='bulleted'] > .nb-content[data-bullet='disc'] > .nb-marker::before { content: '•'; }
+.nb-block[data-type='bulleted'] > .nb-content[data-bullet='circle'] > .nb-marker::before { content: '◦'; }
+.nb-block[data-type='bulleted'] > .nb-content[data-bullet='square'] > .nb-marker::before { content: '▪'; }
+/* 번호: 24×24 칸, 16px. 값은 .nb-content[data-number] (REA §5-3, 부록6D D11) */
+.nb-block[data-type='numbered'] > .nb-content[data-number]::after {
+  content: attr(data-number);
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 24px;
+  height: var(--nb-lh);
+  font-size: var(--nb-fs);
+  line-height: var(--nb-lh);
+  text-align: center;
+  white-space: nowrap;
+  pointer-events: none;
+  user-select: none;
+}
+/* 할 일: 16×16, 테두리 1.5, 모서리 1.5, x 8, 첫 줄 세로 가운데. 체크 0.2s ease-out (부록6D D3) */
+.nb-block[data-type='todo'] > .nb-content > .nb-marker input[type='checkbox'] {
+  appearance: none;
+  -webkit-appearance: none;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  border: 1.5px solid var(--nb-checkbox-border);
+  border-radius: 1.5px;
+  background: transparent no-repeat center / 14px 14px;
+  cursor: pointer;
+  transition: background-color 0.2s ease-out;
+}
+.nb-block[data-type='todo'] > .nb-content > .nb-marker input[type='checkbox']:focus-visible { outline: 2px solid var(--nb-focus-ring); outline-offset: 1px; }
+.nb-block[data-type='todo'] > .nb-content > .nb-marker input[type='checkbox']:checked,
+.nb-block[data-type='todo'] > .nb-content[data-checked='true'] > .nb-marker input[type='checkbox'] {
+  border-color: transparent;
+  background-color: var(--nb-checkbox-checked);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Cpath d='M5.5 11.2 2.2 7.9l1.1-1.1 2.2 2.2 5.2-5.2 1.1 1.1z' fill='white'/%3E%3C/svg%3E");
+}
+/* 완료 글: 취소선(50%) + 글 상자 불투명도 0.7 (REA §5-3, 검수2 S25) */
+.nb-block[data-type='todo'] > .nb-content[data-checked='true'] > .nb-text {
+  text-decoration: line-through;
+  text-decoration-color: color-mix(in srgb, currentColor 50%, transparent);
+  opacity: 0.7;
+}
+/* 토글 삼각형: 버튼 24×24(모서리 4), 칠한 삼각형 닫힘 8.36×9.54, 목록은 버튼 왼쪽(x 8~16.4).
+   닫힘 rotate(-90°) → 열림 0°, transform 0.2s ease-out (부록6D D4, 검수2 S26·S27) */
+.nb-marker:is(.nb-block[data-type='toggle'] > .nb-content > *, .nb-block[data-type='heading'] > .nb-content > *) { cursor: pointer; }
+.nb-block[data-type='toggle'] > .nb-content > .nb-marker { --nb-tri-x: 4.2px; --nb-tri-y: calc(var(--nb-lh) / 2 + 2px); }
+:is(.nb-block[data-type='toggle'], .nb-block[data-type='heading']) > .nb-content > .nb-marker::after {
+  content: '';
+  position: absolute;
+  top: calc(var(--nb-tri-y) - 4.18px);
+  left: calc(var(--nb-tri-x) - 4.77px);
+  width: 9.54px;
+  height: 8.36px;
+  background: currentColor;
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+  transform: rotate(-90deg);
+  transition: transform 0.2s ease-out;
+}
+:is(.nb-block[data-type='toggle'], .nb-block[data-type='heading']) > .nb-content[data-open='true'] > .nb-marker::after { transform: none; }
+:is(.nb-block[data-type='toggle'], .nb-block[data-type='heading']) > .nb-content > .nb-marker::before {
+  content: '';
+  position: absolute;
+  top: calc(var(--nb-tri-y) - 12px);
+  left: 0;
+  width: 24px;
+  height: 24px;
+  border-radius: 4px;
+  transition: background 0.02s ease-in;
+}
+:is(.nb-block[data-type='toggle'], .nb-block[data-type='heading']) > .nb-content > .nb-marker:hover::before { background: var(--nb-hover); }
+.nb-block[data-type='toggle'] > .nb-content:not([data-open='true']) ~ .nb-children { display: none; }
+/* 빈 열린 토글 안 안내: 자식 x+8(블록+40), 줄 40, 16px (부록6D D4-04, REA §10) */
+.nb-toggle-empty,
+:is(.nb-block[data-type='toggle']:has(> .nb-content[data-open='true']), .nb-block[data-type='heading']:has(> .nb-content[data-toggle='true'][data-open='true'])):not(:has(> .nb-children, > .nb-toggle-empty))::after {
+  display: block;
+  margin-left: 26px;
+  padding: 8px 0 8px 8px;
+  font-size: 16px;
+  line-height: 24px;
+  color: var(--nb-placeholder);
+  cursor: pointer;
+  user-select: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+:is(.nb-block[data-type='toggle']:has(> .nb-content[data-open='true']), .nb-block[data-type='heading']:has(> .nb-content[data-toggle='true'][data-open='true'])):not(:has(> .nb-children, > .nb-toggle-empty))::after {
+  content: '빈 토글입니다. 클릭하거나 블록을 내부로 드래그하세요.';
+}
+.nb-toggle-empty:hover { color: var(--nb-text-secondary); }
+
+/* ── 인용 — REA §8-1 ───────────────────────────────────────── */
+/* 블록 8 / 선 3(글자색) + 14 + 글 상자 안쪽 8 → 글자 x 33. 자식은 선 안쪽 x 25 */
+.nb-block[data-type='quote'] { --nb-pt: 8px; --nb-pb: 8px; --nb-px: 8px; }
+.nb-block[data-type='quote'] > .nb-content {
+  padding: 0 22px;
+  border-left: 3px solid currentColor;
+  font-size: var(--nb-fs);
+  line-height: var(--nb-lh);
+}
+.nb-block[data-type='quote'] > .nb-children { padding: 0 14px; border-left: 3px solid currentColor; }
+.nb-block[data-type='quote'][data-color$='_bg']::before { border-radius: 0; }
+/* 크기 "크게": 19.2/28.8, 자식 문단도 같음(REA §8-1, 추가측정 D-11) */
+.nb-block[data-type='quote']:has(> .nb-content[data-size='large']) { --nb-fs: 19.2px; --nb-lh: 28.8px; font-size: 19.2px; line-height: 28.8px; }
+
+/* ── 콜아웃 — REA §8-2, 추가측정 §3-11 D-1·D-2 ────────────────── */
+/* 블록 8 + 테두리 1 + 안쪽 12 = 21. 아이콘 버튼 24×24(상자+13), 자식 x 45, 글자 53.
+   아이콘 없음: 자식 x 21, 글자 29. 상자 모서리 10. 색 없음 = 테두리, _bg = 불투명 배경·투명 테두리 */
+.nb-block[data-type='callout'] {
+  --nb-pt: 21px;
+  --nb-pb: 21px;
+  --nb-px: 21px;
+  display: flex;
+  align-items: flex-start;
+}
+.nb-block[data-type='callout']::before,
+.nb-block[data-type='callout'][data-color$='_bg']::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 8px;
+  border: 1px solid var(--nb-callout-border);
+  border-radius: 10px;
+  background: transparent;
+}
+.nb-block[data-type='callout'][data-color$='_bg']::before { border-color: transparent; background: var(--nb-block-bg); }
+.nb-block[data-type='callout'] > .nb-content { flex: none; display: flex; padding: 7.5px 0 0; }
+.nb-block[data-type='callout'] > .nb-children { flex: 1 1 auto; min-width: 0; padding: 0; }
+.nb-callout-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 4px;
+  font-size: 16.8px; /* 검수2 K06: 24 칸 안 16.8px 이모지(원 측정 21.6은 재현 안 됨) */
+  line-height: 1;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.nb-callout-icon:empty { display: none; }
+.nb-callout-icon img { width: 23px; height: 23px; object-fit: contain; } /* 추가측정 D-5 */
+
+/* ── 코드 — REA §5-2, 부록6D D2 ────────────────────────────── */
+/* 블록 8 / 상자 92.4 = 안쪽 36 + 글 20.4 + 36, 좌우 22. 글자 x 30, 글 위치 블록+44 */
+.nb-block[data-type='code_block'] { --nb-pt: 8px; --nb-pb: 8px; --nb-px: 8px; }
+.nb-block[data-type='code_block'] > .nb-content {
+  padding: 36px 22px;
+  border-radius: 10px;
+  background: var(--nb-code-bg);
+  color: var(--nb-code-text);
+  font-family: var(--nb-mono);
+  font-size: 13.6px;
+  line-height: 20.4px;
+  white-space: pre;
+  tab-size: 2;
+  overflow-x: auto;
+}
+.nb-block[data-type='code_block'] > .nb-content[data-wrap='true'] { white-space: break-spaces; }
+.nb-block[data-type='code_block'] > .nb-content :is(pre, code) { margin: 0; padding: 0; border-radius: 0; background: none; color: inherit; font: inherit; white-space: inherit; tab-size: inherit; }
+.nb-block[data-type='code_block'] .token:is(.keyword, .boolean-keyword) { color: var(--nb-code-keyword); }
+.nb-block[data-type='code_block'] .token.function { color: var(--nb-code-function); }
+.nb-block[data-type='code_block'] .token.punctuation { color: var(--nb-code-punctuation); }
+.nb-block[data-type='code_block'] .token.comment { color: var(--nb-code-comment); }
+.nb-block[data-type='code_block'] .token.operator { color: var(--nb-code-operator); }
+.nb-block[data-type='code_block'] .token.string { color: var(--nb-code-string); }
+.nb-block[data-type='code_block'] .token:is(.number, .boolean) { color: var(--nb-code-number); }
+/* 코드 도구 막대: 상자 오른쪽 위 4px 안쪽, 172×28, 모서리 6, 약 180ms 페이드 (부록6D D2-01) */
+.nb-code-toolbar {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 28px;
+  padding: 2px;
+  border-radius: 6px;
+  background: var(--nb-menu-bg);
+  box-shadow: var(--nb-menu-shadow);
+  color: var(--nb-text-secondary);
+  font-family: var(--nb-font);
+  font-size: 14px;
+  line-height: 24px;
+  white-space: nowrap;
+  animation: nb-fade 180ms ease both;
+}
+.nb-code-toolbar button { display: inline-flex; align-items: center; height: 24px; min-width: 24px; padding: 0 6px; border: 0; border-radius: 4px; background: transparent; color: inherit; font: inherit; cursor: pointer; transition: background 0.02s ease-in; }
+.nb-code-toolbar button:hover { background: var(--nb-hover); }
+
+/* ── 수식 블록 — REA §5-2, 검수2 S14, 부록6D D6 ─────────────── */
+/* 블록 8 + 안쪽 4 + katex-display margin 16 + 식 + 16 + 4 + 8. 가운데 */
+.nb-block[data-type='equation'] { --nb-pt: 8px; --nb-pb: 8px; --nb-px: 8px; }
+.nb-block[data-type='equation'] > .nb-content { padding: 4px 8px; text-align: center; cursor: pointer; border-radius: 4px; }
+.nb-block[data-type='equation'] > .nb-content[data-focused] { background: var(--nb-equation-editing-bg); }
+/* 인라인 수식 편집 중(수식 창 열림): 파랑 블록 배경·모서리 4·좌우 4. 오른쪽 -8로 뒤 글자 위치 유지 [측정 2026-12-02 메인 세션 M5] */
+.nb-equation-inline[data-editing] { background: var(--nb-blue-block-bg); border-radius: 4px; padding: 0 4px; margin-right: -8px; }
+.nb-block[data-type='equation'] .katex-display { margin: 16px 0; }
+/* Notion katex: .base 위아래 margin 2(식 28.2), 오른쪽 padding 32(식 가운데가 16 왼쪽) — 검수 raw audit_2 equation */
+.nb-block[data-type='equation'] .katex-display > .katex { padding-right: 32px; }
+.nb-block[data-type='equation'] .katex :is(.base, .katex-base) { margin: 2px 0; } /* katex 0.19는 .katex-base */
+.nb-equation-tex {
+  display: block;
+  margin: 8px 0;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: var(--nb-code-bg);
+  font-family: var(--nb-mono);
+  font-size: 14px;
+  line-height: 21px;
+  text-align: left;
+  white-space: pre-wrap;
+}
+.nb-equation-error { display: block; padding: 16px 8px; background: var(--nb-error-bg); color: var(--nb-red); font-size: 16px; line-height: 24px; text-align: left; }
+
+/* ── 구분선 — REA §5-2, 부록6D D9: 블록 13, 선 1px(y 6), x 8~712 ── */
+.nb-block[data-type='divider'] { --nb-pt: 6px; --nb-pb: 6px; --nb-px: 8px; cursor: default; }
+.nb-block[data-type='divider'] > .nb-content { padding: 0; }
+.nb-block[data-type='divider'] > .nb-content > hr { display: block; height: 1px; margin: 0; border: 0; background: var(--nb-divider); }
+
+/* ── 이미지 — 부록6B §2-1·§2-2 ──────────────────────────────── */
+/* 블록 8, 기본 폭 = 본문(704)에 맞춤, img 모서리 2, 캡션 14/19.6 안쪽 6 0 6 2 */
+.nb-block[data-type='image'] { --nb-pt: 8px; --nb-pb: 8px; --nb-px: 8px; }
+/* 이미지 폭에 맞춘 상자를 가운데 정렬. 캡션은 이미지 폭(x 같음)에서 줄바꿈 */
+.nb-block[data-type='image'] > .nb-content { width: fit-content; max-width: 100%; margin: 0 auto; padding: 0; border-radius: 10px; }
+.nb-block[data-type='image'] img { display: block; max-width: 100%; height: auto; border-radius: 2px; object-fit: cover; }
+.nb-block[data-type='image'] img:is(:not([src]), [src='']) { display: none; }
+.nb-block[data-type='image'] > .nb-content:has(> .nb-image-empty) { width: auto; }
+.nb-image-caption {
+  display: block;
+  width: 0;
+  min-width: 100%;
+  min-height: 31.6px;
+  padding: 6px 0 6px 2px;
+  font-size: 14px;
+  line-height: 19.6px;
+  color: var(--nb-text-secondary);
+  text-align: left;
+}
+/* 빈 자리: 상자 704×49, 모서리 10, 아이콘 25×25(12,12), 글 14/21 x 49 */
+.nb-image-empty {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  height: 49px;
+  padding: 0 12px;
+  border-radius: 10px;
+  background: var(--nb-code-bg);
+  color: var(--nb-text-secondary);
+  font-size: 14px;
+  line-height: 21px;
+  cursor: pointer;
+  user-select: none;
+}
+.nb-image-empty svg { flex: none; width: 25px; height: 25px; }
+/* 크기 조절 막대: 6×48, 가장자리 안쪽 4.5, opacity 0.2s (부록6B B-06) */
+.nb-image-resize {
+  position: absolute;
+  top: 50%;
+  width: 6px;
+  height: 48px;
+  margin-top: -24px;
+  border: 1px solid var(--nb-image-handle-border);
+  border-radius: 20px;
+  background: var(--nb-image-handle-bg);
+  cursor: col-resize;
+  opacity: 0;
+  transition: opacity 0.2s ease-in-out;
+}
+.nb-image-resize[data-side='left'] { left: 4.5px; }
+.nb-image-resize[data-side='right'] { right: 4.5px; }
+.nb-block[data-type='image'] > .nb-content:hover .nb-image-resize { opacity: 1; }
+
+/* ── 표 — REA §5-5, 부록6D D1 ──────────────────────────────── */
+/* 표 x 14(본문+14), 칸 120×35(최소 120·최대 240), 안쪽 7 9, 14/20, 머리 500, 테두리 1 */
+.nb-block[data-type='table'] { --nb-pt: 16px; --nb-pb: 32px; --nb-px: 0px; }
+.nb-block[data-type='table'] > .nb-content { padding: 0 0 0 14px; overflow-x: auto; }
+.nb-block[data-type='table'] table { border-collapse: collapse; border-spacing: 0; margin: 0; table-layout: auto; }
+.nb-block[data-type='table'] :is(td, th) {
+  min-width: 120px;
+  max-width: 240px;
+  height: 35px;
+  padding: 7px 9px;
+  border: 1px solid var(--nb-table-border);
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 400;
+  text-align: left;
+  vertical-align: top;
+  color: var(--nb-text);
+  background: transparent;
+}
+.nb-block[data-type='table'] th,
+.nb-block[data-type='table'] > .nb-content[data-header-row='true'] tr:first-child > td,
+.nb-block[data-type='table'] > .nb-content[data-header-column='true'] tr > td:first-child {
+  font-weight: 500;
+  background: var(--nb-table-header-bg);
+}
+.nb-block[data-type='table'] :is(td, th)[data-focused] { outline: 2px solid var(--nb-table-focus); outline-offset: -1px; border-radius: 2px; }
+.nb-doc :is(td, th)[data-color='gray_bg'] { background: var(--nb-gray-block-bg); }
+.nb-doc :is(td, th)[data-color='brown_bg'] { background: var(--nb-brown-block-bg); }
+.nb-doc :is(td, th)[data-color='orange_bg'] { background: var(--nb-orange-block-bg); }
+.nb-doc :is(td, th)[data-color='yellow_bg'] { background: var(--nb-yellow-block-bg); }
+.nb-doc :is(td, th)[data-color='green_bg'] { background: var(--nb-green-block-bg); }
+.nb-doc :is(td, th)[data-color='blue_bg'] { background: var(--nb-blue-block-bg); }
+.nb-doc :is(td, th)[data-color='purple_bg'] { background: var(--nb-purple-block-bg); }
+.nb-doc :is(td, th)[data-color='pink_bg'] { background: var(--nb-pink-block-bg); }
+.nb-doc :is(td, th)[data-color='red_bg'] { background: var(--nb-red-block-bg); }
+/* 행·열 알약 18×6 / 6×18, 테두리 2(배경색), 모서리 4 (부록6D D1-01) */
+.nb-table-pill { position: absolute; width: 18px; height: 6px; border: 2px solid var(--nb-table-pill-border); border-radius: 4px; background: var(--nb-table-pill); cursor: pointer; }
+.nb-table-pill[data-axis='row'] { width: 6px; height: 18px; }
+
+/* ── 목차 — REA §5-5, 부록6D D7, 추가측정 D-13 ──────────────── */
+/* 블록 8, 항목 14px·줄 30.2(안쪽 6 2), 글자 x 10, 단계마다 24 들여씀, hover 0.02s */
+.nb-block[data-type='toc'] { --nb-pt: 8px; --nb-pb: 8px; --nb-px: 8px; }
+.nb-block[data-type='toc'] > .nb-content { padding: 0; }
+.nb-block[data-type='toc'][data-color$='_bg']::before { content: none; }
+.nb-toc-item {
+  display: block;
+  padding: 6px 2px;
+  font-size: 14px;
+  line-height: 18.2px;
+  color: inherit;
+  cursor: pointer;
+  user-select: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: background 0.02s ease-in;
+}
+.nb-toc-item > span,
+.nb-toc-item:not(:has(> span)) {
+  text-decoration: underline;
+  text-decoration-color: var(--nb-link-underline);
+  text-decoration-thickness: 0.05em;
+  text-underline-offset: 0.1em;
+}
+.nb-toc-item:hover { background: var(--nb-hover); }
+.nb-toc-item[data-level='2'] { margin-left: 24px; }
+.nb-toc-item[data-level='3'] { margin-left: 48px; }
+.nb-toc-item[data-level='4'] { margin-left: 72px; }
+.nb-block[data-type='toc'][data-color$='_bg'] .nb-toc-item { background: var(--nb-block-bg); }
+.nb-toc-empty { padding: 6px 2px; font-size: 14px; line-height: 18.2px; color: var(--nb-placeholder); }
+
+/* ── 다단(열) — REA §5-2·§5-5, 부록6D D5 ───────────────────── */
+/* 위아래 12, 열 간격 46, 열 안 글자 8. 폭 = (720 − 46×(n−1)) × 비율 */
+.nb-block[data-type='column_list'] { --nb-pt: 12px; --nb-pb: 12px; --nb-px: 0px; }
+.nb-block:is([data-type='column_list'], [data-type='column']) > .nb-content { height: 0; padding: 0; overflow: hidden; }
+.nb-block[data-type='column_list'] > .nb-children { display: flex; gap: 46px; padding: 0; }
+.nb-block[data-type='column'] { --nb-pt: 0px; --nb-pb: 0px; --nb-px: 0px; flex: var(--nb-ratio, 1) 1 0; min-width: 0; }
+.nb-block[data-type='column'] > .nb-children { padding: 0; }
+/* 열 경계 선: 46 틀 가운데(왼쪽 21) 4px, 0.2s ease-out. data-resize 때만 보임 */
+.nb-block[data-type='column'] + .nb-block[data-type='column']::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -25px;
+  width: 4px;
+  background: var(--nb-column-line);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s ease-out;
+}
+.nb-block[data-type='column'][data-resize] + .nb-block[data-type='column']::after,
+.nb-block[data-type='column'] + .nb-block[data-type='column'][data-resize-left]::after { opacity: 1; }
+
+/* ── 모르는 블록 원문 보존: 회색 자리표시(빈 미디어 상자와 같은 치수) ── */
+.nb-block[data-type='raw'] { --nb-pt: 8px; --nb-pb: 8px; --nb-px: 8px; }
+.nb-block[data-type='raw'] > .nb-content {
+  padding: 14px 12px;
+  border-radius: 10px;
+  background: var(--nb-code-bg);
+  color: var(--nb-text-secondary);
+  font-size: 14px;
+  line-height: 21px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  user-select: none;
+}
+
+/* ══ 떠 있는 UI(.nb-overlay) ══════════════════════════════════ */
+.nb-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  pointer-events: none;
+  font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI Variable Display', 'Segoe UI', Helvetica, 'Apple Color Emoji', Arial, sans-serif, 'Segoe UI Emoji', 'Segoe UI Symbol';
+  font-size: 14px;
+  line-height: 1.2;
+  color: var(--nb-menu-text);
+}
+.nb-overlay > * { position: absolute; pointer-events: auto; }
+:where(.nb-overlay) button { margin: 0; border: 0; padding: 0; background: transparent; color: inherit; font: inherit; text-align: inherit; cursor: pointer; }
+:where(.nb-overlay) button:focus-visible { outline: none; }
+.nb-overlay :is(svg, img) { flex: none; }
+
+/* 움직임 — REA §7·§9-1, 부록6C §2-1·§2-3 */
+@keyframes nb-pop { from { opacity: 0; transform: scale(0.96); } to { opacity: 1; transform: none; } }
+@keyframes nb-pop-toolbar { from { opacity: 0; transform: scale(0.98); } to { opacity: 1; transform: none; } }
+@keyframes nb-fade { from { opacity: 0; } to { opacity: 1; } }
+
+/* 카드 공통: 흰 배경, 모서리 10, 그림자 3겹(셋째 겹이 1px 외곽선), 테두리 0 */
+:is(.nb-slash-menu, .nb-block-menu, .nb-submenu, .nb-link-popover, .nb-icon-picker, .nb-menu-card) {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 10px;
+  background: var(--nb-menu-bg);
+  box-shadow: var(--nb-menu-shadow);
+  color: var(--nb-menu-text);
+  transform-origin: top left;
+}
+/* 열림 약 0.2초 페이드 + 0.96→1. 닫힘(Esc)은 즉시 — 요소를 바로 지움 */
+:is(.nb-slash-menu, .nb-block-menu, .nb-link-popover, .nb-icon-picker) { animation: nb-pop 200ms ease both; }
+:is(.nb-slash-menu, .nb-block-menu, .nb-link-popover, .nb-icon-picker, .nb-submenu)[data-placement^='top'] { transform-origin: bottom left; }
+.nb-submenu { animation: nb-fade 60ms linear both; }
+
+/* 메뉴 목록 공통 */
+.nb-menu-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.nb-menu-group { display: flex; flex-direction: column; gap: 1px; padding: 4px 0; }
+.nb-menu-label {
+  margin: 0 4px;
+  padding: 6.5px 8px 8.5px; /* + 항목 간격 1 = 이름 아래 9.5 (raw t2a) */
+  font-size: 12px;
+  line-height: 14.4px;
+  font-weight: 500;
+  color: var(--nb-menu-label);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  user-select: none;
+}
+.nb-menu-sep { flex: none; height: 1px; margin: 0 12px; background: var(--nb-menu-sep); }
+.nb-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  margin: 0 4px;
+  padding: 0 8px;
+  border-radius: 6px;
+  font-size: 14px;
+  line-height: 16.8px;
+  color: var(--nb-menu-text);
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+  transition: background 0.02s ease-in;
+}
+.nb-menu-item:is(:hover, [data-active], [aria-selected='true']) { background: var(--nb-menu-highlight); }
+.nb-menu-item[aria-disabled='true'] { opacity: 0.4; cursor: default; }
+.nb-menu-icon { flex: none; display: flex; align-items: center; justify-content: center; width: 20px; height: 20px; color: var(--nb-menu-icon); font-size: 16px; }
+.nb-menu-icon svg { width: 20px; height: 20px; }
+.nb-menu-text { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.nb-menu-hint { flex: none; margin-left: auto; font-size: 12px; line-height: 15px; color: var(--nb-menu-hint); }
+.nb-menu-badge { flex: none; font-size: 11px; line-height: 13px; color: var(--nb-menu-badge); }
+.nb-menu-check { flex: none; margin-left: auto; width: 16px; height: 16px; color: var(--nb-menu-icon); }
+.nb-menu-arrow { flex: none; margin-left: auto; color: var(--nb-menu-hint); }
+.nb-menu-empty { padding: 0 12px; height: 32px; line-height: 32px; font-size: 14px; color: var(--nb-menu-hint); }
+
+/* `/` 메뉴: 폭 324, 보이는 높이 = 창 40%(최대 448), 항목 32, 아이콘 20(+8), 글 +36,
+   강조 카드 안 4 여백·모서리 6, 바닥 "메뉴 닫기 esc" (REA §3-3·§7, 검수3 S1~S6, raw t2a_slash) */
+.nb-slash-menu { width: 324px; max-height: min(40vh, 448px); }
+.nb-slash-menu .nb-menu-item { min-height: 32px; height: 32px; }
+.nb-slash-menu .nb-menu-sep { margin: 5px 12px 2px; }
+.nb-slash-menu .nb-menu-footer { flex: none; padding: 4px 0; border-top: 1px solid var(--nb-menu-footer-line); }
+.nb-slash-menu .nb-menu-footer .nb-menu-hint { line-height: 15px; }
+
+/* 블록 메뉴(⋮⋮·⌘/): 폭 265, 항목 28(간격 1), 검색창 위 12·좌우 12·아래 8, 첫 항목 카드+82.4
+   (REA §3-2, 검수3 B1·B2, raw t3_blockmenu·6B s06b) */
+.nb-block-menu { width: 265px; max-height: calc(100vh - 24px); }
+.nb-block-menu .nb-menu-search { flex: none; padding: 12px 12px 8px; }
+.nb-menu-search-box {
+  display: flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 6px;
+  border-radius: 6px;
+  background: var(--nb-search-bg);
+  box-shadow: inset 0 0 0 1px var(--nb-search-ring);
+}
+.nb-menu-search-box input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 20px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--nb-menu-text);
+  font: inherit;
+  font-size: 14px;
+  line-height: 20px;
+}
+.nb-menu-search-box input::placeholder { color: var(--nb-menu-hint); }
+.nb-block-menu .nb-menu-info { flex: none; padding: 8px 12px; font-size: 12px; line-height: 20px; color: var(--nb-menu-hint); user-select: none; }
+
+/* 하위 메뉴(전환·색·인용 크기): 폭 220, 항목 28, 오른쪽에 4px 겹침 (REA §7, 검수3 B9) */
+.nb-submenu { width: 220px; max-height: calc(100vh - 24px); }
+.nb-color-swatch {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 4px;
+  box-shadow: inset 0 0 0 1px var(--nb-gray-inline-bg);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1;
+}
+
+/* 선택 도구: 카드 192(안쪽 8·모서리 14), 버튼 32×28, 줄 사이 4, 구분선 앞뒤 4.
+   0.1초 페이드(0.03초 지연) + 0.98→1 (REA §3-4, 부록6C §2-1·§2-2, 검수3 T2·T4) */
+.nb-toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 192px;
+  padding: 8px;
+  border-radius: 14px;
+  background: var(--nb-menu-bg);
+  box-shadow: var(--nb-menu-shadow);
+  color: var(--nb-menu-text);
+  animation: nb-pop-toolbar 0.1s ease 0.03s both;
+}
+.nb-toolbar-row { display: flex; gap: 4px; }
+.nb-toolbar-sep { flex: none; height: 1px; margin: 0 -8px; background: var(--nb-menu-sep); }
+.nb-toolbar-sep.is-wide { margin-top: 2px; margin-bottom: 2px; }
+.nb-toolbar-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 28px;
+  border-radius: 6px;
+  color: var(--nb-menu-icon);
+  font-size: 14px;
+  line-height: 16.8px;
+  transition: background 0.02s ease-in;
+}
+.nb-toolbar-btn:hover { background: var(--nb-menu-highlight); }
+.nb-toolbar-btn[aria-pressed='true'] { color: var(--nb-accent); }
+.nb-toolbar-btn[aria-disabled='true'] { opacity: 0.4; cursor: default; }
+.nb-toolbar-btn.is-narrow { width: 28px; }
+.nb-toolbar-btn.is-wide { justify-content: flex-start; gap: 6px; width: 176px; padding: 0 8px; }
+.nb-toolbar-btn svg { width: 16px; height: 16px; }
+
+/* 툴팁: 배경 rgb(32,32,32)·모서리 6·12px·안쪽 5 8, 버튼 위 6 (부록6C §2-2, 추가측정 §3-10) */
+.nb-tooltip {
+  padding: 5px 8px;
+  border-radius: 6px;
+  background: var(--nb-tooltip-bg);
+  color: var(--nb-tooltip-text);
+  font-size: 12px;
+  line-height: 16.8px;
+  font-weight: 500;
+  text-align: center;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.nb-tooltip-sub { display: block; color: var(--nb-tooltip-secondary); font-weight: 400; }
+.nb-tooltip-key { color: var(--nb-tooltip-key); }
+
+/* 손잡이: + 24×24, ⋮⋮ 18×24, 모서리 4, ⋮⋮ 왼쪽 = 블록 −28, + = 그 왼쪽 24.
+   나타남 opacity 0.2s ease-out, 사라짐 즉시, hover 배경 0.02s (REA §3-1, 추가측정 §3-8 H-4) */
+.nb-handle {
+  display: flex;
+  align-items: flex-start;
+  height: 24px;
+  opacity: 1;
+  transition: opacity 0.2s ease-out;
+}
+.nb-handle:is([data-visible='false'], [hidden]) { display: flex; opacity: 0; pointer-events: none; transition: none; }
+:is(.nb-handle-plus, .nb-handle-drag) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 24px;
+  border-radius: 4px;
+  color: var(--nb-handle-icon);
+  transition: background 0.02s ease-in;
+}
+.nb-handle-plus { width: 24px; }
+.nb-handle-drag { width: 18px; cursor: grab; }
+.nb-handle-drag:active { cursor: grabbing; }
+:is(.nb-handle-plus, .nb-handle-drag):hover { background: var(--nb-hover); }
+.nb-handle-plus svg { width: 16px; height: 16px; }
+.nb-handle-drag svg { width: 10px; height: 16px; }
+/* 아이콘을 넣지 않으면 CSS가 그림(+ / 점 6개) */
+:is(.nb-handle-plus, .nb-handle-drag):empty::before { content: ''; display: block; background: currentColor; }
+.nb-handle-plus:empty::before {
+  width: 16px;
+  height: 16px;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M7.25 2.5h1.5v4.75h4.75v1.5H8.75v4.75h-1.5V8.75H2.5v-1.5h4.75z'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M7.25 2.5h1.5v4.75h4.75v1.5H8.75v4.75h-1.5V8.75H2.5v-1.5h4.75z'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+.nb-handle-drag:empty::before {
+  width: 10px;
+  height: 16px;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 16'%3E%3Ccircle cx='2.5' cy='3' r='1.4'/%3E%3Ccircle cx='7.5' cy='3' r='1.4'/%3E%3Ccircle cx='2.5' cy='8' r='1.4'/%3E%3Ccircle cx='7.5' cy='8' r='1.4'/%3E%3Ccircle cx='2.5' cy='13' r='1.4'/%3E%3Ccircle cx='7.5' cy='13' r='1.4'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 16'%3E%3Ccircle cx='2.5' cy='3' r='1.4'/%3E%3Ccircle cx='7.5' cy='3' r='1.4'/%3E%3Ccircle cx='2.5' cy='8' r='1.4'/%3E%3Ccircle cx='7.5' cy='8' r='1.4'/%3E%3Ccircle cx='2.5' cy='13' r='1.4'/%3E%3Ccircle cx='7.5' cy='13' r='1.4'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+/* 끌기: 표시선 4px·opacity 0.2s, 사본 불투명도 0.4·그림자 없음, 토글·콜아웃 덮개 (REA §9-2) */
+.nb-drop-line {
+  height: 4px;
+  border-radius: 0;
+  background: var(--nb-drop-line);
+  pointer-events: none;
+  transition: opacity 0.2s; /* 검수3 D5 raw t7b "tr": "opacity 0.2s" — fades in and out; the drag sets opacity 0/1 */
+}
+.nb-drop-line[data-orientation='vertical'] { width: 4px; height: auto; }
+.nb-drop-target { border-radius: 4px; background: var(--nb-block-selection); pointer-events: none; }
+.nb-drop-target[data-weak] { background: var(--nb-drop-target-weak); }
+.nb-drag-ghost { opacity: 0.4; box-shadow: none; pointer-events: none; }
+
+/* 블록 선택 덮개: rgba(35,131,226,0.14), 모서리 4, 블록 사방 2 안쪽, opacity 0.2s (REA §3-5, 부록6D D7·D9) */
+.nb-selection {
+  border-radius: 4px;
+  background: var(--nb-block-selection);
+  pointer-events: none;
+  animation: nb-fade 0.2s ease both;
+}
+.nb-marquee { background: var(--nb-block-selection); pointer-events: none; }
+
+/* 링크 창: 330, 모서리 10, 입력 상자 306×28(모서리 6·안쪽 0 6·파란 링 1px), 항목 45(두 줄)
+   (부록6C §2-6) */
+.nb-link-popover { width: 330px; }
+.nb-link-popover .nb-menu-search { flex: none; padding: 12px 12px 4px; }
+.nb-link-popover .nb-menu-item { min-height: 28px; }
+.nb-link-popover .nb-menu-item.is-two-line { min-height: 45px; padding-top: 6px; padding-bottom: 6px; }
+.nb-menu-subtext { display: block; font-size: 12px; line-height: 16px; color: var(--nb-menu-hint); }
+.nb-link-preview {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 32px;
+  padding: 0 4px 0 8px;
+  border-radius: 10px;
+  background: var(--nb-menu-bg);
+  box-shadow: rgba(25, 25, 25, 0.027) 0 8px 12px, rgba(25, 25, 25, 0.027) 0 2px 6px, var(--nb-menu-outline) 0 0 0 1px;
+  font-size: 14px;
+  color: var(--nb-text-secondary);
+}
+
+/* 아이콘 선택 창: 408×390(탭 3) / 408×356(블록 메뉴 경로, 탭 2), 칸 32×32·모서리 4·hover 0.127.
+   창 가로 가운데 = 아이콘 가운데, 위 = 아이콘 아래 + 4 (추가측정 §3-8 H-10~H-12, 부록6D D8) */
+.nb-icon-picker { width: 408px; height: 390px; }
+.nb-icon-picker[data-tabs='2'] { height: 356px; }
+.nb-icon-picker-tabs {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 40px;
+  padding: 0 8px;
+  border-bottom: 1px solid var(--nb-menu-sep);
+}
+.nb-icon-picker-tab {
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 6px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--nb-menu-hint);
+  transition: background 0.02s ease-in;
+}
+.nb-icon-picker-tab:hover { background: var(--nb-hover); }
+.nb-icon-picker-tab[aria-selected='true'] { color: var(--nb-menu-text); box-shadow: inset 0 -2px 0 var(--nb-menu-text); border-radius: 0; }
+.nb-icon-picker-tabs .nb-icon-picker-tab.is-end { margin-left: auto; }
+.nb-icon-picker-search { flex: none; display: flex; align-items: center; gap: 8px; padding: 10px 12px 6px; }
+.nb-icon-picker-search .nb-menu-search-box { flex: 1 1 auto; }
+.nb-icon-picker-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  box-shadow: inset 0 0 0 1px var(--nb-menu-sep);
+  font-size: 16px;
+  transition: background 0.02s ease-in;
+}
+.nb-icon-picker-btn:hover { background: var(--nb-hover); }
+.nb-icon-picker-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 0 12px 8px; }
+.nb-icon-picker-body .nb-menu-label { margin: 0; padding: 8px 0 4px; }
+.nb-icon-picker-grid { display: grid; grid-template-columns: repeat(12, 32px); }
+.nb-icon-picker-cell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 4px;
+  font-size: 24px;
+  line-height: 1;
+  transition: background 0.02s ease-in;
+}
+.nb-icon-picker-cell:is(:hover, [data-active]) { background: var(--nb-hover); }

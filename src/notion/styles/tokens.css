@@ -1,0 +1,232 @@
+/* Notion식 편집기 색 토큰. 앱 기준은 Notion 고대비(2026-12-02 결정).
+   근거: REA 본문 §6-4(고대비 밝은·어두운), §8, 추가측정 §3-10(UI 요소 표준→고대비).
+   어두운 화면 값은 [측정 2026-12-02 메인 세션 M4]에서 쟀습니다: Notion 웹 페이지 안에서만 어두운 테마 클래스와
+   고대비 CSS를 붙여 계산된 색을 읽었습니다(설정 변경 없음). 같은 방법의 밝은 화면 값이 앱의 기존 실측값과
+   모두 일치해 방법을 검증했습니다. 남은 추론 값은 M5에서 모두 쟀습니다.
+   .nb-overlay가 .nb-editor 밖에 있으면 같은 data-theme을 붙여야 토큰을 받습니다. */
+
+.nb-editor,
+.nb-overlay[data-theme] {
+  /* 기본 — REA §6-4 */
+  --nb-bg: rgb(255, 255, 255);
+  --nb-text: rgb(32, 32, 32);
+  --nb-caret: rgb(32, 32, 32);
+  --nb-text-secondary: rgb(95, 94, 89);
+
+  /* 글자색 9종 — REA §6-4 */
+  --nb-gray: rgb(95, 94, 89);
+  --nb-brown: rgb(124, 81, 49);
+  --nb-orange: rgb(165, 76, 18);
+  --nb-yellow: rgb(149, 99, 0);
+  --nb-green: rgb(39, 119, 74);
+  --nb-blue: rgb(25, 94, 167);
+  --nb-purple: rgb(105, 62, 138);
+  --nb-pink: rgb(140, 54, 95);
+  --nb-red: rgb(172, 51, 41);
+
+  /* 글자 배경 9종(반투명) — REA §6-3·§6-4 */
+  --nb-gray-inline-bg: rgba(42, 28, 0, 0.07);
+  --nb-brown-inline-bg: rgba(195, 64, 0, 0.1);
+  --nb-orange-inline-bg: rgba(255, 114, 0, 0.145);
+  --nb-yellow-inline-bg: rgba(255, 203, 0, 0.16);
+  --nb-green-inline-bg: rgba(0, 146, 66, 0.1);
+  --nb-blue-inline-bg: rgba(0, 147, 255, 0.11);
+  --nb-purple-inline-bg: rgba(137, 0, 239, 0.094);
+  --nb-pink-inline-bg: rgba(255, 0, 120, 0.106);
+  --nb-red-inline-bg: rgba(255, 25, 0, 0.106);
+
+  /* 블록 배경 9종(불투명) — REA §6-3·§6-4 */
+  --nb-gray-block-bg: rgb(240, 239, 237); /* 회색 문단·인용·제목 [측정 2026-12-02 메인 세션 M4] */
+  --nb-gray-callout-bg: rgb(249, 248, 247); /* 회색 콜아웃만 다른 값 [측정 2026-12-02 메인 세션 M4] */
+  --nb-brown-block-bg: rgb(249, 236, 229);
+  --nb-orange-block-bg: rgb(255, 235, 218);
+  --nb-yellow-block-bg: rgb(255, 247, 214);
+  --nb-green-block-bg: rgb(229, 244, 236);
+  --nb-blue-block-bg: rgb(226, 242, 255);
+  --nb-purple-block-bg: rgb(244, 230, 254);
+  --nb-pink-block-bg: rgb(255, 228, 241);
+  --nb-red-block-bg: rgb(255, 231, 228);
+
+  /* 선·코드·링크 — REA §6-4, 부록6C §2-6·§2-7 */
+  --nb-border: rgba(1, 1, 0, 0.83);
+  --nb-divider: var(--nb-border);
+  --nb-callout-border: var(--nb-border);
+  --nb-column-line: var(--nb-border);
+  --nb-code-bg: rgba(66, 35, 3, 0.03);
+  --nb-code-text: var(--nb-text);
+  --nb-inline-code-text: rgb(172, 51, 41);
+  --nb-inline-code-bg: rgba(59, 20, 0, 0.05);
+  --nb-link-underline: rgba(55, 53, 47, 0.4);
+  --nb-equation-editing-bg: rgba(59, 20, 0, 0.127);
+  --nb-error-bg: rgb(255, 231, 228);
+
+  /* 멘션 — 부록6C §6-1 [측정 2026-12-02 메인 세션 M6]. 날짜 글자는 --nb-text-secondary */
+  --nb-mention-at: rgba(95, 94, 89, 0.6); /* "@" = 같은 색 60% */
+  --nb-mention-page-icon: rgb(142, 139, 134);
+  --nb-mention-arrow: rgb(56, 56, 54);
+  --nb-mention-arrow-stroke: rgb(255, 255, 255); /* [측정 2026-12-02 메인 세션 M6] */
+  --nb-mention-underline: rgba(55, 53, 47, 0.25);
+
+  /* 선택·끌기 — REA §6-1(표준·고대비 같음), §9 */
+  --nb-selection: rgba(35, 131, 226, 0.28);
+  --nb-block-selection: rgba(35, 131, 226, 0.14);
+  --nb-drop-target-weak: rgba(35, 131, 226, 0.07);
+  --nb-drop-line: rgba(35, 131, 226, 0.43);
+  --nb-focus-ring: rgb(35, 131, 226);
+  --nb-accent: rgb(25, 94, 167);
+
+  /* 안내 글·손잡이·hover — 추가측정 §3-9·§3-10 */
+  --nb-placeholder: rgb(142, 139, 134);
+  --nb-handle-icon: rgb(95, 94, 89);
+  --nb-hover: rgba(59, 20, 0, 0.127);
+  --nb-tooltip-bg: rgb(32, 32, 32);
+  --nb-tooltip-text: rgb(255, 255, 255);
+  --nb-tooltip-secondary: rgb(212, 211, 207);
+  --nb-tooltip-key: rgb(255, 255, 255);
+
+  /* 메뉴 카드 — REA §6-4 UI 요소 표, §7 */
+  --nb-menu-bg: rgb(255, 255, 255);
+  --nb-menu-outline: rgb(44, 44, 43);
+  --nb-menu-shadow: rgba(25, 25, 25, 0.05) 0 20px 24px 0, rgba(25, 25, 25, 0.027) 0 5px 8px 0, var(--nb-menu-outline) 0 0 0 1px;
+  --nb-menu-text: rgb(32, 32, 32);
+  --nb-menu-icon: rgb(32, 32, 32);
+  --nb-menu-label: rgb(95, 94, 89);
+  --nb-menu-hint: rgb(95, 94, 89);
+  --nb-menu-highlight: rgba(59, 20, 0, 0.127);
+  --nb-menu-sep: rgba(9, 8, 0, 0.65);
+  --nb-menu-footer-line: rgb(44, 44, 43);
+  --nb-menu-badge: rgb(25, 94, 167);
+  --nb-search-bg: rgba(66, 35, 3, 0.03);
+  --nb-search-ring: rgb(35, 131, 226);
+  --nb-slash-mark-bg: rgba(66, 35, 3, 0.03);
+
+  /* 블록 부품 — REA §5-3·§6-4, 부록6D D1·D3·D7 */
+  --nb-checkbox-border: var(--nb-text);
+  --nb-checkbox-checked: rgb(25, 94, 167);
+  --nb-checkbox-mark: rgb(255, 255, 255);
+  /* 날짜 편집 창 [측정 2026-12-02 메인 세션 M10] */
+  --nb-date-outside: rgb(139, 152, 152);
+  --nb-date-today: rgb(172, 51, 41);
+  --nb-date-range-end: rgba(35, 131, 226, 0.43);
+  --nb-switch-off: rgba(135, 131, 120, 0.3);
+  --nb-table-border: rgb(44, 44, 43);
+  --nb-table-header-bg: rgb(247, 246, 243);
+  --nb-table-focus: rgb(25, 94, 167);
+  --nb-table-pill: rgb(95, 94, 89);
+  --nb-table-pill-border: rgb(255, 255, 255);
+  --nb-image-handle-bg: rgba(15, 15, 15, 0.6);
+  --nb-image-handle-border: rgba(255, 255, 255, 0.9);
+
+  /* 코드 강조(Prism 토큰) — 부록6D D2-10. 밝은 화면만 측정 */
+  --nb-code-keyword: rgb(0, 119, 170);
+  --nb-code-function: rgb(221, 74, 104);
+  --nb-code-punctuation: rgb(153, 153, 153);
+  --nb-code-comment: rgb(112, 128, 144);
+  --nb-code-operator: rgb(154, 110, 58);
+  --nb-code-string: rgb(102, 153, 0);
+  --nb-code-number: rgb(153, 0, 85);
+
+  /* 앱 제목 배경(H2·H3·H4, 색 지정 없는 제목만) — src/styles.css 변수 재사용 */
+  --nb-heading-h2-bg: var(--heading-h2-background, #fdf6d2);
+  --nb-heading-h3-bg: var(--heading-h3-background, #e1effe);
+  --nb-heading-h4-bg: var(--heading-h4-background, #f1f1ef);
+
+  color-scheme: light;
+}
+
+.nb-editor[data-theme='dark'],
+.nb-overlay[data-theme='dark'] {
+  --nb-bg: rgb(25, 25, 25);
+  --nb-text: rgb(249, 248, 247);
+  --nb-caret: rgb(249, 248, 247);
+  --nb-text-secondary: rgb(212, 211, 207);
+
+  --nb-gray: rgb(212, 211, 207);
+  --nb-brown: rgb(234, 203, 182);
+  --nb-orange: rgb(252, 203, 160);
+  --nb-yellow: rgb(255, 224, 128);
+  --nb-green: rgb(181, 226, 199);
+  --nb-blue: rgb(170, 212, 255);
+  --nb-purple: rgb(221, 190, 242);
+  --nb-pink: rgb(246, 184, 212);
+  --nb-red: rgb(255, 186, 175);
+
+  --nb-gray-inline-bg: rgba(255, 255, 235, 0.1);
+  --nb-brown-inline-bg: rgba(255, 146, 79, 0.224);
+  --nb-orange-inline-bg: rgba(255, 113, 18, 0.35);
+  --nb-yellow-inline-bg: rgba(255, 189, 18, 0.298);
+  --nb-green-inline-bg: rgba(54, 255, 142, 0.19);
+  --nb-blue-inline-bg: rgba(10, 125, 255, 0.3);
+  --nb-purple-inline-bg: rgba(178, 74, 255, 0.235);
+  --nb-pink-inline-bg: rgba(255, 49, 149, 0.28);
+  --nb-red-inline-bg: rgba(255, 52, 36, 0.294);
+
+  --nb-gray-block-bg: rgb(56, 56, 54);
+  --nb-gray-callout-bg: rgb(56, 56, 54); /* [측정 2026-12-02 M11: 실제 다크 테마 + 고대비 CSS]: 회색 문단과 같음 (페이지 안 테마 교체로 잰 32,32,32는 틀림) */
+  --nb-brown-block-bg: rgb(77, 52, 37);
+  --nb-orange-block-bg: rgb(100, 52, 14);
+  --nb-yellow-block-bg: rgb(94, 74, 23);
+  --nb-green-block-bg: rgb(31, 68, 47);
+  --nb-blue-block-bg: rgb(20, 55, 95);
+  --nb-purple-block-bg: rgb(61, 37, 79);
+  --nb-pink-block-bg: rgb(89, 32, 60);
+  --nb-red-block-bg: rgb(93, 33, 28);
+
+  --nb-border: rgba(255, 254, 252, 0.933);
+  --nb-code-bg: rgba(252, 252, 252, 0.027);
+  --nb-inline-code-text: rgb(255, 186, 175);
+  --nb-inline-code-bg: rgba(255, 255, 255, 0.055);
+  --nb-link-underline: rgba(255, 255, 255, 0.282);
+  --nb-error-bg: rgb(93, 33, 28);
+
+  --nb-mention-at: rgba(212, 211, 207, 0.6); /* [측정 2026-12-02 메인 세션 M6] */
+  --nb-mention-page-icon: rgb(173, 169, 163); /* [측정 2026-12-02 M11: 실제 다크 테마 + 고대비 CSS] */
+  --nb-mention-arrow: rgb(230, 229, 227); /* [측정 2026-12-02 M11: 실제 다크 테마 + 고대비 CSS]; 테두리 rgb(32, 32, 32) */
+  --nb-mention-arrow-stroke: rgb(32, 32, 32); /* [측정 2026-12-02 M11: 실제 다크 테마 + 고대비 CSS] */
+  --nb-mention-underline: rgb(55, 55, 55); /* [측정 2026-12-02 메인 세션 M6] */
+
+  --nb-checkbox-checked: rgb(25, 94, 167); /* [측정 2026-12-02 메인 세션 M4] */
+  /* 날짜 편집 창 [측정 2026-12-02 메인 세션 M10]: 스위치 꺼짐만 테마로 바뀜. 다른 달·오늘·끝 날짜 색은 페이지 안 테마 교체로 바뀌지 않아 밝은 값과 같게 둠 */
+  --nb-switch-off: rgba(202, 204, 206, 0.3); /* [측정 2026-12-02 M11: 실제 다크 테마 + 고대비 CSS] */
+  --nb-table-border: rgb(249, 248, 247);
+  --nb-table-header-bg: rgba(255, 255, 255, 0.03);
+  --nb-table-focus: rgb(101, 167, 255); /* [측정 2026-12-02 메인 세션 M5] */
+  --nb-table-pill: rgb(212, 211, 207); /* 원자료 all_dark 표 알약 */
+  --nb-table-pill-border: rgb(25, 25, 25);
+  --nb-accent: rgb(101, 167, 255); /* 선택 도구 켜짐 [측정 2026-12-02 메인 세션 M5] */
+
+  /* 어두운 UI 요소 — [측정 2026-12-02 메인 세션 M4]. 표시가 없는 값은 실측 */
+  --nb-placeholder: rgb(161, 158, 153);
+  --nb-handle-icon: rgb(212, 211, 207);
+  --nb-hover: rgba(255, 255, 255, 0.137);
+  --nb-equation-editing-bg: rgba(255, 255, 255, 0.137); /* 블록 수식 편집 [측정 2026-12-02 메인 세션 M5] */
+  --nb-tooltip-bg: rgb(44, 44, 43);
+  --nb-menu-bg: rgb(37, 37, 37);
+  --nb-menu-outline: rgb(249, 248, 247);
+  --nb-menu-shadow: rgba(0, 0, 0, 0.6) 0 14px 28px -6px, rgba(0, 0, 0, 0.4) 0 2px 4px -1px, var(--nb-menu-outline) 0 0 0 1px;
+  --nb-menu-text: rgb(249, 248, 247);
+  --nb-menu-icon: rgb(249, 248, 247);
+  --nb-menu-label: rgb(212, 211, 207);
+  --nb-menu-hint: rgb(212, 211, 207);
+  --nb-menu-highlight: rgba(255, 255, 255, 0.137);
+  --nb-menu-sep: rgba(255, 252, 247, 0.71);
+  --nb-menu-footer-line: rgb(249, 248, 247); /* [측정 2026-12-02 메인 세션 M5] */
+  --nb-menu-badge: rgb(101, 167, 255); /* "New" 배지 글자 [측정 2026-12-02 메인 세션 M5] */
+  --nb-search-bg: rgba(252, 252, 252, 0.027);
+  --nb-slash-mark-bg: rgba(252, 252, 252, 0.027);
+
+  /* 코드 강조 — [측정 2026-12-02 메인 세션 M4] */
+  --nb-code-keyword: rgb(102, 162, 204);
+  --nb-code-function: rgb(236, 236, 147);
+  --nb-code-punctuation: rgb(249, 248, 247);
+  --nb-code-comment: rgb(153, 128, 102);
+  --nb-code-operator: rgb(245, 184, 61);
+  --nb-code-string: rgb(189, 224, 82);
+  --nb-code-number: rgb(209, 148, 158);
+
+  --nb-heading-h2-bg: var(--heading-h2-background, #403a25);
+  --nb-heading-h3-bg: var(--heading-h3-background, #263b4e);
+  --nb-heading-h4-bg: var(--heading-h4-background, #333732);
+
+  color-scheme: dark;
+}

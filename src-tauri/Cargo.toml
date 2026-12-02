@@ -1,0 +1,37 @@
+[package]
+name = "visionhub-markdown"
+version = "0.1.0"
+description = "A local Markdown reading and editing app"
+authors = ["Vision Hub"]
+edition = "2021"
+rust-version = "1.88"
+
+[lib]
+name = "visionhub_markdown_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "=2.6.3", features = [] }
+
+[dependencies]
+tauri = { version = "=2.11.6", features = [] }
+tauri-plugin-dialog = "=2.7.3"
+serde = { version = "1", features = ["derive"] }
+sha2 = "0.10"
+tempfile = "3"
+base64 = "0.22"
+percent-encoding = "2"
+
+# Native pasteboard for Notion-compatible copy (versions already in Cargo.lock).
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "=0.6.5"
+objc2-foundation = { version = "=0.3.2", default-features = false, features = ["std", "NSArray", "NSData", "NSString"] }
+objc2-app-kit = { version = "=0.3.2", default-features = false, features = ["std", "NSPasteboard", "NSPasteboardItem"] }
+
+[profile.release]
+strip = true
+lto = "thin"
+codegen-units = 1
+
+[patch.crates-io]
+tao = { path = "../vendor/tao" }

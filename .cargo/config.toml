@@ -1,0 +1,3 @@
+[resolver]
+# Keep future transitive releases from silently raising this app's Rust toolchain.
+incompatible-rust-versions = "fallback"

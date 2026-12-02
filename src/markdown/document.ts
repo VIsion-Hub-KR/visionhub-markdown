@@ -1,0 +1,41 @@
+/** Keep the bytes-as-text canonical until the user actually changes the document. */
+export function editorText(source: string): string {
+  return source.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n');
+}
+
+export function preserveTextFormat(original: string, edited: string): string {
+  const text = edited.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n');
+  const withNewlines = original.includes('\r\n') ? text.replace(/\n/g, '\r\n') : text;
+  return (original.startsWith('\uFEFF') ? '\uFEFF' : '') + withNewlines;
+}
+
+export function applyUserEdit(original: string, previous: string, edited: string): string {
+  // Merely mounting an editor or switching mode must never dirty a file.
+  if (editorText(previous) === editorText(edited)) return previous;
+  return preserveTextFormat(original, edited);
+}
+
+/**
+ * Syntax that the Notion editor (Notion Markdown v2) cannot write back, so a save after any edit would lose it.
+ * None is known now: unknown blocks and HTML are kept as raw source; Notion tags, colors, frontmatter and equations
+ * round-trip; wiki links, footnotes, reference links, link/image titles, `:::` blocks and indented code are kept as
+ * written (src/notion/markdown/extended.ts). Add a reason here, with a loss test in document.test.ts, for any new one.
+ */
+export function richEditLimitations(_source: string): string[] {
+  return [];
+}
+
+export function resolveDocumentLink(documentPath: string, href: string): string | null {
+  if (/^[a-z][\w+.-]*:/i.test(href) || href.startsWith('//')) return null;
+  const clean = href.split(/[?#]/)[0];
+  if (!/\.(?:md|markdown)$/i.test(clean)) return null;
+  let decoded: string;
+  try { decoded = decodeURIComponent(clean); } catch { return null; }
+  const parts = (decoded.startsWith('/') ? decoded : `${documentPath.slice(0, documentPath.lastIndexOf('/'))}/${decoded}`).split('/');
+  const normalized: string[] = [];
+  for (const part of parts) {
+    if (!part || part === '.') continue;
+    if (part === '..') normalized.pop(); else normalized.push(part);
+  }
+  return '/' + normalized.join('/');
+}

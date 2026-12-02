@@ -1,0 +1,183 @@
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import App from './App';
+
+// App with the real Notion editor in both modes (App.test.tsx stubs the editable editor).
+const mock = vi.hoisted(() => ({
+  menuListener: undefined as undefined | ((event: { payload: string }) => void),
+  closeListener: undefined as undefined | ((quitting?: boolean) => void),
+  openPath: vi.fn(), saveDocument: vi.fn(), saveDocumentAs: vi.fn(), confirmClose: vi.fn(), openExternal: vi.fn(), resolveLocalImage: vi.fn(),
+}));
+vi.mock('@tauri-apps/api/event', () => ({ listen: async (name: string, callback: typeof mock.menuListener) => { if (name === 'menu-action') mock.menuListener = callback; return () => {}; } }));
+vi.mock('./native', () => ({
+  isNative: () => true,
+  onOpenPaths: async () => () => {},
+  onCloseRequested: async (callback: typeof mock.closeListener) => { mock.closeListener = callback; return () => {}; },
+  takePendingPaths: async () => ['/docs/문서.md'], openPath: mock.openPath,
+  saveDocument: mock.saveDocument, saveDocumentAs: mock.saveDocumentAs, confirmClose: mock.confirmClose,
+  resolveLocalImage: mock.resolveLocalImage, pickAndOpen: vi.fn(), openExternal: mock.openExternal,
+  setWindowTheme: async () => {}, setPageZoom: async () => {}, windowLabel: () => 'main',
+  sharedSnapshot: async () => null, onSharedDocument: async () => () => {}, sharedDetach: async () => {},
+}));
+
+// BOM, CRLF, extra blank lines and trailing spaces: the editor's own serialization would not give these bytes back.
+const CONTENT = [
+  '﻿---', 'title: 문서', '---', '', '# 개요', '', '본문  ', '', '',
+  '<toggle heading="h2">', '접는 제목', '', '숨은 자식 문장', '</toggle>', '',
+  '<callout icon="💡" color="gray_bg">', '콜아웃 글', '</callout>', '',
+  '<div class="note">보존할 HTML</div>', '',
+  '[다음 문서](../다음%20문서.md) [웹](https://example.com) [위로](#개요)', '',
+  '![그림](그림.png)', '',
+].join('\r\n');
+const file = { path: '/docs/문서.md', name: '문서.md', content: CONTENT, revision: 'r1' };
+
+let host: HTMLDivElement;
+let root: Root;
+beforeAll(async () => { await import('./notion/NotionEditor'); });
+beforeEach(() => {
+  (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  localStorage.clear();
+  vi.clearAllMocks();
+  vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() })));
+  mock.openPath.mockImplementation(async (path: string) => path === file.path ? file : { path, name: '다음 문서.md', content: '# 다음 문서\n', revision: 'r2' });
+  mock.confirmClose.mockResolvedValue(undefined);
+  mock.resolveLocalImage.mockResolvedValue('asset://그림.png');
+  host = document.createElement('div'); document.body.append(host); root = createRoot(host);
+  window.requestAnimationFrame = callback => { callback(0); return 0; };
+  HTMLElement.prototype.scrollTo = vi.fn();
+  HTMLElement.prototype.scrollIntoView = vi.fn();
+});
+afterEach(async () => { await act(async () => { root.unmount(); }); host.remove(); vi.unstubAllGlobals(); });
+
+const doc = () => host.querySelector<HTMLElement>('.nb-doc')!;
+const menu = (payload: string) => act(async () => { mock.menuListener?.({ payload }); });
+const dirty = () => !!host.querySelector('[aria-label="저장하지 않은 변경 사항"]');
+const wait = (ms: number) => act(async () => { await new Promise(resolve => setTimeout(resolve, ms)); });
+
+describe('App with the Notion editor', () => {
+  it('reads with the same editor, read-only: Notion blocks, preserved HTML, local image through the document folder', async () => {
+    await act(async () => { root.render(<App />); });
+    const reader = host.querySelector('article[aria-label="마크다운 읽기 화면"]')!;
+    expect(reader.querySelector('.nb-editor > .nb-doc')).toBe(doc());
+    expect(doc().getAttribute('contenteditable')).toBe('false');
+    expect(doc().querySelector('.nb-callout')).toBeTruthy();
+    expect(Array.from(doc().querySelectorAll('.nb-raw'), raw => raw.getAttribute('data-source'))).toEqual(['---\ntitle: 문서\n---', '<div class="note">보존할 HTML</div>']);
+    expect(mock.resolveLocalImage).toHaveBeenCalledWith('/docs/문서.md', '그림.png');
+    expect(doc().querySelector('img')?.getAttribute('src')).toBe('asset://그림.png');
+    expect(host.querySelector('.nb-handle, .nb-toolbar')).toBeNull();
+  });
+
+  it('opening, reading, toggles, edit and back, and closing an unchanged file never dirties or writes it', async () => {
+    await act(async () => { root.render(<App />); });
+    // Reading: a click and a toggle open/close change only view state.
+    await act(async () => { doc().dispatchEvent(new Event('pointerdown', { bubbles: true })); });
+    const marker = () => doc().querySelector<HTMLElement>('.nb-heading[data-toggle="true"] > .nb-marker')!;
+    await act(async () => { marker().click(); });
+    expect(doc().querySelector('.nb-heading[data-toggle="true"]')!.getAttribute('data-open')).toBe('true');
+    await act(async () => { marker().click(); });
+    await wait(200);
+    expect(dirty()).toBe(false);
+    // Edit and back with clicks and caret moves only.
+    await menu('toggle-edit');
+    expect(doc().getAttribute('contenteditable')).toBe('true');
+    await act(async () => { doc().dispatchEvent(new Event('pointerdown', { bubbles: true })); });
+    await act(async () => { doc().dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true })); });
+    await wait(200);
+    expect(dirty()).toBe(false);
+    await menu('toggle-edit');
+    expect(doc().getAttribute('contenteditable')).toBe('false');
+    await menu('save');
+    await act(async () => { mock.closeListener?.(); });
+    expect(host.querySelector('[role="alertdialog"]')).toBeNull();
+    expect(mock.confirmClose).toHaveBeenCalledOnce();
+    expect(mock.saveDocument).not.toHaveBeenCalled();
+    expect(mock.saveDocumentAs).not.toHaveBeenCalled();
+    expect(host.textContent).toContain('모든 변경 사항 저장됨');
+  });
+
+  it('a real edit saves Notion Markdown with the file BOM and CRLF, keeps preserved blocks and shows it when reading', async () => {
+    await act(async () => { root.render(<App />); });
+    await menu('toggle-edit');
+    const enter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+    await act(async () => { doc().dispatchEvent(enter); });
+    expect(enter.defaultPrevented).toBe(true); // handled by the editor keymap
+    await wait(200); // debounced change → draft
+    expect(dirty()).toBe(true);
+    mock.saveDocument.mockImplementation(async (_document, content: string) => ({ ...file, content, revision: 'r3' }));
+    await menu('toggle-edit');
+    expect(mock.saveDocument).toHaveBeenCalledOnce();
+    const saved: string = mock.saveDocument.mock.calls[0][1];
+    expect(saved.startsWith('﻿---\r\ntitle: 문서\r\n---\r\n')).toBe(true);
+    expect(saved.replace(/\r\n/g, '')).not.toContain('\n');
+    expect(saved).toContain('<div class="note">보존할 HTML</div>');
+    expect(saved).toContain('<callout icon="💡" color="gray_bg">\r\n콜아웃 글\r\n</callout>');
+    expect(doc().getAttribute('contenteditable')).toBe('false');
+    expect(dirty()).toBe(false);
+    expect(host.querySelectorAll('article .nb-heading').length).toBe(2);
+  });
+
+  it('outline lists headings with toggle headings and scrolls to their blocks; links follow the reader rules', async () => {
+    await act(async () => { root.render(<App />); });
+    await act(async () => { host.querySelector<HTMLButtonElement>('[aria-label="목차 열기 또는 닫기"]')!.click(); });
+    const items = Array.from(host.querySelectorAll<HTMLButtonElement>('.outline nav button'));
+    expect(items.map(item => item.textContent)).toEqual(['개요', '접는 제목']);
+    await act(async () => { items[1].click(); });
+    const target = document.getElementById('접는-제목')!;
+    expect(target.classList.contains('nb-block')).toBe(true);
+    expect(target.scrollIntoView).toHaveBeenCalledWith({ behavior: 'smooth', block: 'start' });
+    const link = (text: string) => act(async () => { Array.from(doc().querySelectorAll('a')).find(a => a.textContent === text)!.click(); });
+    await link('웹');
+    expect(mock.openExternal).toHaveBeenCalledWith('https://example.com');
+    await link('위로');
+    expect(document.getElementById('개요')!.scrollIntoView).toHaveBeenCalled();
+    await link('다음 문서');
+    expect(mock.openPath).toHaveBeenLastCalledWith('/다음 문서.md');
+    expect(host.querySelector('article .nb-heading')?.textContent).toBe('다음 문서');
+  });
+
+  it('search skips closed toggle children until the toggle opens; dark theme reaches the editor', async () => {
+    await act(async () => { root.render(<App />); });
+    await menu('find');
+    const field = host.querySelector<HTMLInputElement>('[aria-label="문서에서 찾기"]')!;
+    await act(async () => { field.value = '숨은 자식'; field.dispatchEvent(new Event('input', { bubbles: true })); });
+    expect(host.querySelector('.find-count')?.textContent).toBe('결과 없음');
+    await act(async () => { doc().querySelector<HTMLElement>('.nb-heading[data-toggle="true"] > .nb-marker')!.click(); });
+    expect(host.querySelector('.find-count')?.textContent).toBe('1 / 1');
+    await act(async () => { host.querySelector<HTMLButtonElement>('[aria-label="다크모드 켜기"]')!.click(); });
+    expect(host.querySelector('.nb-editor')?.getAttribute('data-theme')).toBe('dark');
+    expect(dirty()).toBe(false);
+  });
+
+  it('wiki links, footnotes, reference links, titles, ::: blocks and indented code: editable, kept byte for byte on save; a wiki link opens its document', async () => {
+    const forms = ['[[다른 문서]] 와 [[그림.png]] 각주[^1] [참조][ref] [제목](https://e.com "링크 제목")', '::: note\n확장 블록\n:::', '    들여쓴 코드', '[ref]: https://example.com', '[^1]: 각주 설명'];
+    const wikiDoc = { ...file, content: `${['# 지식', ...forms].join('\n\n')}\n`.replace(/\n/g, '\r\n') };
+    mock.openPath.mockImplementation(async (path: string) => path === file.path ? wikiDoc : { path, name: '다른 문서.md', content: '# 다른 문서\n', revision: 'r2' });
+    await act(async () => { root.render(<App />); });
+    const wiki = () => doc().querySelector<HTMLAnchorElement>('a.nb-wiki-link')!;
+    expect([wiki().textContent, wiki().getAttribute('href')]).toEqual(['다른 문서', '%EB%8B%A4%EB%A5%B8%20%EB%AC%B8%EC%84%9C.md']);
+    expect(doc().querySelectorAll('a.nb-wiki-link')[1].hasAttribute('href')).toBe(false); // a file, not a document
+    expect(doc().querySelector('sup.nb-footnote-ref')?.textContent).toBe('1');
+    // Editing opens the editor (no reading-view notice); a click on the wiki link atom never navigates the window.
+    await menu('toggle-edit');
+    expect(doc().getAttribute('contenteditable')).toBe('true');
+    expect(host.querySelector('.notice')).toBeNull();
+    const click = new MouseEvent('click', { bubbles: true, cancelable: true });
+    await act(async () => { wiki().dispatchEvent(click); });
+    expect(click.defaultPrevented).toBe(true);
+    expect(mock.openPath).toHaveBeenCalledTimes(1);
+    const enter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+    await act(async () => { doc().dispatchEvent(enter); });
+    await wait(200);
+    expect(dirty()).toBe(true);
+    mock.saveDocument.mockImplementation(async (_document, content: string) => ({ ...wikiDoc, content, revision: 'r3' }));
+    await menu('toggle-edit');
+    const saved: string = mock.saveDocument.mock.calls[0][1];
+    for (const form of forms) expect(saved).toContain(form.replace(/\n/g, '\r\n'));
+    expect(saved.endsWith(forms.slice(1).join('\n\n').replace(/\n/g, '\r\n') + '\r\n')).toBe(true);
+    // Reading: the wiki link opens `다른 문서.md` next to the document.
+    await act(async () => { wiki().click(); });
+    expect(mock.openPath).toHaveBeenLastCalledWith('/docs/다른 문서.md');
+    expect(host.querySelector('article .nb-heading')?.textContent).toBe('다른 문서');
+  });
+});

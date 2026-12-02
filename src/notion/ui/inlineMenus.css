@@ -1,0 +1,280 @@
+/* 선택 도구 주변 떠 있는 UI 중 editor.css 계약에 없는 부분(W7).
+   근거: 부록6C §2-2(A 버튼)·§2-4(색 격자)·§2-6(링크 창)·§2-8(수식 창)·C50(`:` 메뉴), 추가측정 §3-8 H-10(아이콘 선택 창). */
+
+/* ── 선택 도구 A 버튼: 20×20 상자, 모서리 6, 1px 안쪽 테두리(raw t4_seltool vis) ── */
+.nb-toolbar-a {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  box-shadow: inset 0 0 0 1px var(--nb-border);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1;
+}
+.nb-toolbar-btn.is-wide .nb-toolbar-label { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nb-toolbar-btn.is-wide svg { width: 12px; height: 12px; color: var(--nb-menu-hint); }
+
+/* ── 색 메뉴: 190×277, 안쪽 12, 묶음 이름 21, 칸 30(견본 26)·간격 4, 묶음 사이 16 (부록6C §2-4, raw s07b) ── */
+.nb-menu-card.nb-color-menu { width: 190px; padding: 12px; animation: nb-pop 200ms ease both; }
+.nb-color-group + .nb-color-group { margin-top: 16px; }
+.nb-color-label {
+  height: 21px;
+  font-size: 12px;
+  line-height: 14.4px;
+  font-weight: 500;
+  color: var(--nb-menu-label);
+  user-select: none;
+}
+.nb-color-grid { display: grid; grid-template-columns: repeat(5, 30px); gap: 4px; }
+.nb-color-cell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 6px;
+  transition: background 0.02s ease-in;
+}
+.nb-color-cell:hover { background: var(--nb-menu-highlight); }
+.nb-color-chip {
+  --ring: rgba(1, 1, 0, 0.83);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  box-shadow: inset 0 0 0 1px var(--ring);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1;
+  color: var(--nb-text);
+}
+.nb-color-cell[aria-pressed='true'] .nb-color-chip { box-shadow: inset 0 0 0 2px var(--nb-text); }
+/* 견본 테두리: 같은 색 계열 어두운 값(밝은 화면 실측, raw s07b). 어두운 화면은 미측정 → 반투명 흰색(추론) */
+.nb-color-chip[data-color='brown'] { --ring: rgba(34, 13, 0, 0.875); }
+.nb-color-chip[data-color='orange'] { --ring: rgba(57, 23, 0, 0.925); }
+.nb-color-chip[data-color='yellow'] { --ring: rgba(34, 26, 0, 0.88); }
+.nb-color-chip[data-color='green'] { --ring: rgba(0, 30, 13, 0.88); }
+.nb-color-chip[data-color='blue'] { --ring: rgba(0, 27, 58, 0.91); }
+.nb-color-chip[data-color='purple'] { --ring: rgba(25, 0, 42, 0.867); }
+.nb-color-chip[data-color='pink'] { --ring: rgba(47, 0, 21, 0.882); }
+.nb-color-chip[data-color='red'] { --ring: rgba(52, 4, 0, 0.89); }
+.nb-editor[data-theme='dark'] .nb-color-chip { --ring: rgba(255, 255, 255, 0.3); }
+.nb-color-chip[data-kind='text'][data-color='gray'] { color: var(--nb-gray); }
+.nb-color-chip[data-kind='text'][data-color='brown'] { color: var(--nb-brown); }
+.nb-color-chip[data-kind='text'][data-color='orange'] { color: var(--nb-orange); }
+.nb-color-chip[data-kind='text'][data-color='yellow'] { color: var(--nb-yellow); }
+.nb-color-chip[data-kind='text'][data-color='green'] { color: var(--nb-green); }
+.nb-color-chip[data-kind='text'][data-color='blue'] { color: var(--nb-blue); }
+.nb-color-chip[data-kind='text'][data-color='purple'] { color: var(--nb-purple); }
+.nb-color-chip[data-kind='text'][data-color='pink'] { color: var(--nb-pink); }
+.nb-color-chip[data-kind='text'][data-color='red'] { color: var(--nb-red); }
+/* 배경 견본은 블록 배경색(불투명). 회색만 실측 rgb(240,239,237) (raw s07b) */
+.nb-color-chip[data-kind='background'][data-color='gray'] { background: rgb(240, 239, 237); }
+.nb-editor[data-theme='dark'] .nb-color-chip[data-kind='background'][data-color='gray'] { background: var(--nb-gray-block-bg); }
+.nb-color-chip[data-kind='background'][data-color='brown'] { background: var(--nb-brown-block-bg); }
+.nb-color-chip[data-kind='background'][data-color='orange'] { background: var(--nb-orange-block-bg); }
+.nb-color-chip[data-kind='background'][data-color='yellow'] { background: var(--nb-yellow-block-bg); }
+.nb-color-chip[data-kind='background'][data-color='green'] { background: var(--nb-green-block-bg); }
+.nb-color-chip[data-kind='background'][data-color='blue'] { background: var(--nb-blue-block-bg); }
+.nb-color-chip[data-kind='background'][data-color='purple'] { background: var(--nb-purple-block-bg); }
+.nb-color-chip[data-kind='background'][data-color='pink'] { background: var(--nb-pink-block-bg); }
+.nb-color-chip[data-kind='background'][data-color='red'] { background: var(--nb-red-block-bg); }
+/* A 버튼 글자색·배경 */
+.nb-toolbar-a[data-color='gray'] { color: var(--nb-gray); }
+.nb-toolbar-a[data-color='brown'] { color: var(--nb-brown); }
+.nb-toolbar-a[data-color='orange'] { color: var(--nb-orange); }
+.nb-toolbar-a[data-color='yellow'] { color: var(--nb-yellow); }
+.nb-toolbar-a[data-color='green'] { color: var(--nb-green); }
+.nb-toolbar-a[data-color='blue'] { color: var(--nb-blue); }
+.nb-toolbar-a[data-color='purple'] { color: var(--nb-purple); }
+.nb-toolbar-a[data-color='pink'] { color: var(--nb-pink); }
+.nb-toolbar-a[data-color='red'] { color: var(--nb-red); }
+.nb-toolbar-a[data-background='gray'] { background: var(--nb-gray-inline-bg); }
+.nb-toolbar-a[data-background='brown'] { background: var(--nb-brown-inline-bg); }
+.nb-toolbar-a[data-background='orange'] { background: var(--nb-orange-inline-bg); }
+.nb-toolbar-a[data-background='yellow'] { background: var(--nb-yellow-inline-bg); }
+.nb-toolbar-a[data-background='green'] { background: var(--nb-green-inline-bg); }
+.nb-toolbar-a[data-background='blue'] { background: var(--nb-blue-inline-bg); }
+.nb-toolbar-a[data-background='purple'] { background: var(--nb-purple-inline-bg); }
+.nb-toolbar-a[data-background='pink'] { background: var(--nb-pink-inline-bg); }
+.nb-toolbar-a[data-background='red'] { background: var(--nb-red-inline-bg); }
+
+/* ── 링크 창: 편집 칸 이름 12px, 칸 사이 (부록6C §2-6 링크 편집 창 330×189) ── */
+.nb-link-popover .nb-menu-search-box svg { width: 16px; height: 16px; margin-right: 6px; color: var(--nb-menu-hint); }
+.nb-link-field { flex: none; padding: 10px 12px 2px; }
+.nb-link-field + .nb-link-field { padding-top: 14px; }
+.nb-link-field-label { display: block; margin-bottom: 6px; font-size: 12px; line-height: 16px; font-weight: 500; color: var(--nb-menu-label); user-select: none; }
+.nb-link-popover > .nb-menu-sep { margin: 8px 0 4px; }
+.nb-link-popover > .nb-menu-item:last-child { margin-bottom: 4px; }
+.nb-overlay .nb-link-preview { gap: 2px; max-width: 420px; }
+.nb-link-preview .nb-link-preview-url { min-width: 0; margin: 0 6px 0 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nb-link-preview button { display: flex; align-items: center; justify-content: center; height: 24px; min-width: 24px; padding: 0 4px; border-radius: 6px; color: var(--nb-menu-text); }
+.nb-link-preview button:hover { background: var(--nb-menu-highlight); }
+.nb-link-preview svg { width: 14px; height: 14px; }
+/* 편집 중 선택 글자 회색 표시(창에 포커스가 있어 글자 선택이 안 보일 때). 부록6C §2-6 */
+::highlight(nb-link-pending) { background-color: var(--nb-gray-inline-bg); }
+
+/* ── 인라인 수식 창: 400×41, 모서리 10, 완료 54×24 파랑 (부록6C §2-8) ── */
+.nb-menu-card.nb-equation-popover { flex-direction: row; align-items: center; gap: 8px; width: 400px; height: 41px; padding: 0 8px 0 12px; animation: nb-pop 200ms ease both; }
+.nb-equation-popover input {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--nb-menu-text);
+  font: 14px/20px iawriter-mono, Nitti, Menlo, Courier, monospace;
+}
+.nb-equation-popover input::placeholder { color: var(--nb-menu-hint); }
+.nb-equation-done {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  height: 24px;
+  width: 54px;
+  border-radius: 6px;
+  background: rgb(25, 94, 167);
+  color: rgb(255, 255, 255);
+  font-size: 12px;
+  font-weight: 500;
+  text-align: center;
+}
+.nb-doc .nb-equation-inline[data-editing] { margin: 0 -4px; padding: 0 4px; border-radius: 4px; background: var(--nb-blue-block-bg); }
+
+/* ── `:` 이모지 메뉴: 408×356(1~2글자, 묶음별), 408×104(3글자부터, 결과 격자) (부록6C C50, raw s46) ── */
+.nb-menu-card.nb-emoji-menu { width: 408px; height: 356px; animation: nb-pop 200ms ease both; }
+.nb-menu-card.nb-emoji-menu.is-compact { height: 104px; }
+.nb-emoji-menu .nb-icon-picker-body { padding-top: 4px; }
+
+/* ── 아이콘 선택 창 바닥 분류 막대: 칸 32×32 (추가측정 G3 x03) ── */
+.nb-icon-picker-cats {
+  flex: none;
+  display: flex;
+  gap: 3px;
+  padding: 4px 8px;
+  border-top: 1px solid var(--nb-menu-sep);
+}
+.nb-icon-picker-cats button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 6px;
+  font-size: 18px;
+  filter: grayscale(1);
+  opacity: 0.7;
+  transition: background 0.02s ease-in;
+}
+.nb-icon-picker-cats button:hover { background: var(--nb-hover); filter: none; opacity: 1; }
+/* 칸 12개 × 32 = 384 + 좌우 12. 스크롤 막대가 자리를 차지하는 환경(항상 보이기)에서는 칸을 조금 줄여 가로 넘침을 막음 */
+:is(.nb-icon-picker, .nb-emoji-menu) .nb-icon-picker-body { overflow-x: hidden; }
+:is(.nb-icon-picker, .nb-emoji-menu) .nb-icon-picker-grid { grid-template-columns: repeat(12, minmax(0, 32px)); }
+.nb-icon-picker-grid .nb-icon-picker-cell { width: 100%; max-width: 32px; }
+.nb-icon-picker-search .nb-menu-search-box svg { width: 16px; height: 16px; margin-right: 6px; color: var(--nb-menu-hint); }
+.nb-icon-picker-btn svg { width: 16px; height: 16px; }
+.nb-icon-picker-empty { padding: 12px 0; font-size: 14px; color: var(--nb-menu-hint); }
+
+/* ── `@` 메뉴: 폭 330, 모서리 10, 0.96→1 약 200ms, 항목 28, 묶음 "날짜" (부록6C §6 C47·C48) ── */
+.nb-menu-card.nb-mention-menu { width: 330px; max-height: 347px; animation: nb-pop 200ms ease both; }
+
+/* ── 날짜 편집 창: 폭 248, 모서리 10, 달력 224×224·칸 32×32, 선택일 파랑 (부록6C §6 C49).
+   선택일 채움은 앞뒤 화면 모두 같은 파랑(체크 상자 값)에 흰 글자: 어두운 --nb-accent는 흰 글자와 대비가 낮음(추론) ── */
+.nb-menu-card.nb-date-popover { width: 248px; padding-bottom: 4px; animation: nb-pop 200ms ease both; }
+.nb-date-fields { display: flex; flex-direction: column; gap: 6px; padding: 12px 12px 6px; }
+.nb-date-field {
+  display: flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 6px;
+  background: var(--nb-search-bg);
+  box-shadow: inset 0 0 0 1px var(--nb-menu-sep);
+}
+.nb-date-field:focus-within, .nb-date-field[data-active] { box-shadow: inset 0 0 0 1px var(--nb-search-ring); }
+.nb-date-field input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 20px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--nb-menu-text);
+  font: inherit;
+  font-size: 14px;
+}
+.nb-date-field .nb-date-time { flex: 0 0 72px; padding-left: 8px; border-left: 1px solid var(--nb-menu-sep); }
+.nb-date-head { display: flex; align-items: center; gap: 2px; height: 32px; padding: 0 12px 0 14px; }
+.nb-date-month { flex: 1 1 auto; font-size: 14px; font-weight: 600; color: var(--nb-menu-text); }
+.nb-date-today, .nb-date-nav {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 24px;
+  border-radius: 6px;
+  color: var(--nb-menu-hint);
+  font-size: 14px;
+  transition: background 0.02s ease-in;
+}
+.nb-date-today { padding: 0 6px; }
+.nb-date-nav { width: 24px; }
+.nb-date-today:hover, .nb-date-nav:hover { background: var(--nb-menu-highlight); }
+.nb-date-grid { display: grid; grid-template-columns: repeat(7, 32px); grid-auto-rows: 32px; width: 224px; margin: 0 auto 8px; }
+.nb-date-weekday { display: flex; align-items: center; justify-content: center; font-size: 12px; color: var(--nb-menu-hint); user-select: none; }
+.nb-date-day {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  z-index: 0;
+  width: 28px;
+  height: 28px;
+  margin: 2px;
+  border-radius: 6px;
+  color: var(--nb-menu-text);
+  font-size: 14px;
+  transition: background 0.02s ease-in;
+} /* 칸 28×28, 모서리 6 [측정 2026-12-02 메인 세션 M10] */
+.nb-date-day:hover { background: var(--nb-menu-highlight); }
+.nb-date-day[data-outside] { color: var(--nb-date-outside); }
+/* 오늘: 빨강 원(24×24) 위 흰 숫자. 기간 사이 날짜는 표시 없음, 끝 날짜는 연파랑, 끝 날짜를 편집 중이면 파랑 2px 테두리 [측정 2026-12-02 메인 세션 M10] */
+.nb-date-day[data-today]:not([data-selected]) { color: var(--nb-checkbox-mark); }
+.nb-date-day[data-today]:not([data-selected])::after { content: ''; position: absolute; z-index: -1; top: 2px; left: 2px; width: 24px; height: 24px; border-radius: 100%; background: var(--nb-date-today); }
+.nb-date-day[data-range-end] { background: var(--nb-date-range-end); }
+.nb-date-day[data-range-end][data-editing] { box-shadow: inset 0 0 0 2px var(--nb-checkbox-checked); }
+.nb-date-day[data-selected] { background: var(--nb-checkbox-checked); color: var(--nb-checkbox-mark); }
+.nb-date-row .nb-menu-text { color: var(--nb-menu-text); }
+.nb-switch {
+  flex: none;
+  position: relative;
+  width: 30px;
+  height: 18px;
+  margin-left: auto;
+  border-radius: 44px;
+  background: var(--nb-switch-off); /* 30×18, 손잡이 14 [측정 2026-12-02 메인 세션 M10] */
+  transition: background 0.2s ease;
+}
+.nb-switch::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--nb-checkbox-mark);
+  transition: transform 0.2s ease;
+}
+.nb-switch[aria-checked='true'] { background: var(--nb-checkbox-checked); }
+.nb-switch[aria-checked='true']::after { transform: translateX(12px); }
