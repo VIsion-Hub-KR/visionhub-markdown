@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { EditorState, NodeSelection } from '@milkdown/kit/prose/state';
 import { serializeNotionMarkdown } from '../markdown';
 import { run, stateOf } from '../commands/_testkit';
+import { viewport } from './inlineKit';
 import {
   applyColor, centeredBelow, clearFormatting, colorLabel, emojiQuery, inlineEquationTr, leftBelow, linkEditTr, linkTarget, normalizeHref,
   setEquationTex, toolbarInfo, toolbarPlacement, turnIdOf, TURN_ITEMS,
@@ -137,5 +138,34 @@ describe('placement math (viewport px)', () => {
     expect(centeredBelow({ left: 383.9, right: 411.6, top: 254.5, bottom: 273.5 }, 8.5, { width: 330, height: 189 }, vp)).toEqual({ left: 232.75, top: 282 });
     expect(centeredBelow({ left: 384, right: 408, top: 401.5, bottom: 425.5 }, 4, { width: 408, height: 390 }, vp)).toEqual({ left: 192, top: 429.5 });
     expect(leftBelow({ left: 50, right: 82, top: 10, bottom: 38 }, 4, { width: 190, height: 277 }, vp)).toEqual({ left: 50, top: 42 });
+  });
+  it('left edge = the visible editor area (`left`), not the window: the recent-file sidebar covers x < 248 (2026-12-02 캡처)', () => {
+    const room = { width: 1100, height: 800, left: 248 };
+    expect(centeredBelow({ left: 365, right: 389, top: 259, bottom: 283 }, 4, { width: 408, height: 390 }, room)).toEqual({ left: 256, top: 287 });
+    expect(leftBelow({ left: 250, right: 282, top: 10, bottom: 38 }, 4, { width: 190, height: 277 }, room).left).toBe(256);
+  });
+});
+
+describe('viewport — room for floating cards', () => {
+  it('narrows x to the scroll area that clips `.nb-overlay` (sidebar on the left, outline on the right)', () => {
+    const scroll = document.createElement('div');
+    scroll.style.overflowX = 'auto';
+    scroll.innerHTML = '<div class="nb-editor"><div class="nb-overlay"></div></div>';
+    document.body.append(scroll);
+    Object.defineProperty(scroll, 'clientWidth', { configurable: true, value: 600 });
+    scroll.getBoundingClientRect = () => ({ left: 248, top: 68, right: 848, bottom: 768, width: 600, height: 700 }) as DOMRect;
+    expect(viewport(scroll.querySelector('.nb-overlay'))).toEqual({ width: 848, height: window.innerHeight, left: 248 });
+    scroll.remove();
+  });
+  it('is the window without an element, without a clipping parent, or without layout (jsdom)', () => {
+    const window_ = { width: window.innerWidth, height: window.innerHeight };
+    expect(viewport()).toEqual(window_);
+    const plain = document.createElement('div');
+    plain.innerHTML = '<div class="nb-editor"><div class="nb-overlay"></div></div>';
+    document.body.append(plain);
+    expect(viewport(plain.querySelector('.nb-overlay'))).toEqual(window_);
+    plain.style.overflowX = 'auto'; // clips, but clientWidth 0 = no layout
+    expect(viewport(plain.querySelector('.nb-overlay'))).toEqual(window_);
+    plain.remove();
   });
 });

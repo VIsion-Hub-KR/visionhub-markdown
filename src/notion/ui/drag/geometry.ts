@@ -3,6 +3,8 @@
 
 export type Box = { left: number; top: number; right: number; bottom: number; width: number; height: number };
 export type Size = { width: number; height: number };
+/** Window size; `left` = left edge of the visible editor area (cards past it are cut off by the scroll area). */
+export type Viewport = Size & { left?: number };
 export type Placed = { left: number; top: number; placement: 'left' | 'right' | 'bottom-start' | 'top-start' | 'point' | 'point-top' };
 
 export const box = (left: number, top: number, width: number, height: number): Box => ({ left, top, width, height, right: left + width, bottom: top + height });
@@ -57,16 +59,17 @@ export const MENU_MARGIN = 12;
 export const MENU_GAP = 5;
 export const SUBMENU_OVERLAP = 4;
 
-const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(value, Math.max(min, max)));
+export const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(value, Math.max(min, max)));
 
 /**
  * ⋮⋮ click: the card opens left of the handle and is centred on it vertically (raw t3_blockmenu: handle centre
  * 467.19 = card centre 467.2), kept inside the window. No room on the left → right of the handle (inference).
  */
-export function besideHandle(handle: Box, card: Size, viewport: Size): Placed {
+export function besideHandle(handle: Box, card: Size, viewport: Viewport): Placed {
+  const minLeft = (viewport.left ?? 0) + MENU_MARGIN;
   let left = handle.left - MENU_GAP - card.width, placement: Placed['placement'] = 'left';
-  if (left < MENU_MARGIN) { left = handle.right + MENU_GAP; placement = 'right'; }
-  left = clamp(left, MENU_MARGIN, viewport.width - MENU_MARGIN - card.width);
+  if (left < minLeft) { left = handle.right + MENU_GAP; placement = 'right'; }
+  left = clamp(left, minLeft, viewport.width - MENU_MARGIN - card.width);
   const top = clamp(handle.top + handle.height / 2 - card.height / 2, MENU_MARGIN, viewport.height - MENU_MARGIN - card.height);
   return { left, top, placement };
 }
@@ -75,8 +78,8 @@ export function besideHandle(handle: Box, card: Size, viewport: Size): Placed {
  * ⌘/: card left = block left, card top = block bottom; when the room below is shorter than the card it opens above
  * (card bottom = block top). BM21, V2 #5. Neither fits → the larger side, kept inside the window (inference).
  */
-export function belowBlock(block: Box, card: Size, viewport: Size): Placed {
-  const left = clamp(block.left, MENU_MARGIN, viewport.width - MENU_MARGIN - card.width);
+export function belowBlock(block: Box, card: Size, viewport: Viewport): Placed {
+  const left = clamp(block.left, (viewport.left ?? 0) + MENU_MARGIN, viewport.width - MENU_MARGIN - card.width);
   const maxTop = viewport.height - MENU_MARGIN - card.height;
   const below = viewport.height - MENU_MARGIN - block.bottom, above = block.top - MENU_MARGIN;
   if (card.height <= below || (card.height > above && below >= above)) return { left, top: clamp(block.bottom, MENU_MARGIN, maxTop), placement: 'bottom-start' };
@@ -84,28 +87,28 @@ export function belowBlock(block: Box, card: Size, viewport: Size): Placed {
 }
 
 /** Right click: the card's top-left corner at the point; moves up when there is no room below (검수4 우클릭). */
-export function atPoint(x: number, y: number, card: Size, viewport: Size): Placed {
-  const left = clamp(x, MENU_MARGIN, viewport.width - MENU_MARGIN - card.width);
+export function atPoint(x: number, y: number, card: Size, viewport: Viewport): Placed {
+  const left = clamp(x, (viewport.left ?? 0) + MENU_MARGIN, viewport.width - MENU_MARGIN - card.width);
   if (y + card.height <= viewport.height - MENU_MARGIN) return { left, top: y, placement: 'point' };
   return { left, top: clamp(y - card.height, MENU_MARGIN, viewport.height - MENU_MARGIN - card.height), placement: 'point-top' };
 }
 
 /** Next to a button (code toolbar ⋯ opens the menu to its right, 부록6D D2-06), top aligned, kept inside the window. */
-export function rightOf(anchor: Box, card: Size, viewport: Size): Placed {
+export function rightOf(anchor: Box, card: Size, viewport: Viewport): Placed {
   let left = anchor.right + SUBMENU_OVERLAP, placement: Placed['placement'] = 'right';
   if (left + card.width > viewport.width - MENU_MARGIN) { left = anchor.left - SUBMENU_OVERLAP - card.width; placement = 'left'; }
-  return { left: clamp(left, MENU_MARGIN, viewport.width - MENU_MARGIN - card.width), top: clamp(anchor.top, MENU_MARGIN, viewport.height - MENU_MARGIN - card.height), placement };
+  return { left: clamp(left, (viewport.left ?? 0) + MENU_MARGIN, viewport.width - MENU_MARGIN - card.width), top: clamp(anchor.top, MENU_MARGIN, viewport.height - MENU_MARGIN - card.height), placement };
 }
 
 /**
  * Submenu (전환, 색, 목록 형식, 인용 크기): right of the card overlapping it by 4, centred on the hovered row and kept
  * inside the window (raw t3_blockmenu: both submenus clamped to top 11.9). No room on the right → left side (inference).
  */
-export function submenuBeside(card: Box, row: Box, sub: Size, viewport: Size): Placed {
+export function submenuBeside(card: Box, row: Box, sub: Size, viewport: Viewport): Placed {
   let left = card.right - SUBMENU_OVERLAP, placement: Placed['placement'] = 'right';
   if (left + sub.width > viewport.width - MENU_MARGIN) { left = card.left + SUBMENU_OVERLAP - sub.width; placement = 'left'; }
   const top = clamp(row.top + row.height / 2 - sub.height / 2, MENU_MARGIN, viewport.height - MENU_MARGIN - sub.height);
-  return { left: clamp(left, MENU_MARGIN, viewport.width - MENU_MARGIN - sub.width), top, placement };
+  return { left: clamp(left, (viewport.left ?? 0) + MENU_MARGIN, viewport.width - MENU_MARGIN - sub.width), top, placement };
 }
 
 // ── drag ──────────────────────────────────────────────────────────

@@ -1,5 +1,5 @@
 import type { Node as PMNode } from '@milkdown/kit/prose/model';
-import { canHaveChildren, childBlocks, contentOf, LIST_TYPES } from '../schema';
+import { canHaveChildren, childBlocks, contentOf, LIST_TYPES, type TableCol } from '../schema';
 import { FOOTNOTE_DEF } from './extended';
 import { escapeAttr, serializeInline } from './inline';
 import { startsBlock } from './parse';
@@ -176,22 +176,31 @@ function serializeEntry({ content, children }: Entry, listChild: boolean, number
 }
 
 function serializeTable(table: PMNode): string {
-  const rows: PMNode[][] = [];
-  table.forEach(row => { const cells: PMNode[] = []; row.forEach(cell => cells.push(cell)); rows.push(cells); });
-  const styled = !table.attrs.headerRow || table.attrs.headerColumn || rows.some(row => row.some(cell => cell.attrs.color));
+  const rows: PMNode[] = [];
+  table.forEach(row => rows.push(row));
+  const cellsOf = (row: PMNode) => { const cells: PMNode[] = []; row.forEach(cell => cells.push(cell)); return cells; };
+  const { headerRow, headerColumn, cols, fitPageWidth } = table.attrs as { headerRow: boolean; headerColumn: boolean; cols: TableCol[] | null; fitPageWidth: boolean | null };
+  const styled = !headerRow || headerColumn || cols != null || fitPageWidth != null
+    || rows.some(row => row.attrs.color || cellsOf(row).some(cell => cell.attrs.color));
   if (!styled) {
     // Plain tables use GFM pipes; "|" in cells is escaped. 부록2 §3 표
     const line = (cells: string[]) => `| ${cells.join(' | ')} |`;
-    const out = rows.map(row => line(row.map(cell => serializeInline(cell.content, 'cell'))));
-    out.splice(1, 0, line(rows[0].map(() => '---')));
+    const out = rows.map(row => line(cellsOf(row).map(cell => serializeInline(cell.content, 'cell'))));
+    out.splice(1, 0, line(cellsOf(rows[0]).map(() => '---')));
     return out.join('\n');
   }
-  const attrs = `${table.attrs.headerRow ? ' header-row="true"' : ''}${table.attrs.headerColumn ? ' header-column="true"' : ''}`;
-  const body = rows.map(row => `<tr>\n${row.map(cell => {
+  // Attribute order fit-page-width, header-row, header-column: inference from the order of Notion's Markdown spec
+  // (Notion's own saves never wrote fit-page-width, 부록6D §3 너비에 맞추기).
+  const fit = fitPageWidth == null ? '' : ` fit-page-width="${fitPageWidth}"`;
+  const attrs = `${fit}${headerRow ? ' header-row="true"' : ''}${headerColumn ? ' header-column="true"' : ''}`;
+  // <col width="176.75" color="red" />: only the attributes that are set, `<col />` for neither; numbers as String(n).
+  // 부록6D §3 (CL_REA_6D/mcp_samples.json table_colored_resized, table_header_column_fit_width)
+  const group = cols ? `<colgroup>\n${cols.map(col => `<col${col.width != null ? ` width="${col.width}"` : ''}${col.color ? ` color="${escapeAttr(col.color)}"` : ''} />`).join('\n')}\n</colgroup>\n` : '';
+  const body = rows.map(row => `<tr${colorAttr(row)}>\n${cellsOf(row).map(cell => {
     const text = serializeInline(cell.content, 'cell').replace(/\\\|/g, '|');
-    return `<td${colorAttr(cell)}>\n${text}${text ? '\n' : ''}</td>`;
+    return text ? `<td${colorAttr(cell)}>\n${text}\n</td>` : `<td${colorAttr(cell)}></td>`; // empty cell `<td></td>`: 부록6D §3 MCP
   }).join('\n')}\n</tr>`);
-  return `<table${attrs}>\n${body.join('\n')}\n</table>`;
+  return `<table${attrs}>\n${group}${body.join('\n')}\n</table>`;
 }
 
 /** Serialize a `doc` to canonical Notion Markdown v2 (ends with one newline; an empty document is ""). */

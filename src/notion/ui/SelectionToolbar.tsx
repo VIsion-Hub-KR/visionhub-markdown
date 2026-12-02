@@ -50,7 +50,7 @@ function placeToolbar(bridge: NotionBridge, info: ToolbarInfo): Point | null {
       const element = (at.nodeType === 1 ? at as Element : at.parentElement)?.closest('.nb-content');
       multi = { columnRight: boxOf(view.dom).right, firstTop: element ? boxOf(element).top : start.top };
     }
-    return toolbarPlacement({ left: end.left, right: end.left, top: end.top, bottom: end.bottom }, start.top, multi, TOOLBAR_SIZE, viewport());
+    return toolbarPlacement({ left: end.left, right: end.left, top: end.top, bottom: end.bottom }, start.top, multi, TOOLBAR_SIZE, viewport(bridge.overlay()));
   } catch { return null; } // no layout
 }
 
@@ -170,7 +170,7 @@ export function SelectionToolbar({ bridge, actions }: { bridge: NotionBridge; ac
   const colorName = info.color.text ?? undefined;
   const backgroundName = info.color.background?.replace(/_bg$/, '') ?? undefined;
   const turnable = info.turnId !== null; // e.g. a table cell has no 전환
-  const colorAt = colorButton.current ? leftBelow(boxOf(colorButton.current), 4, COLOR_MENU_SIZE, viewport()) : at;
+  const colorAt = colorButton.current ? leftBelow(boxOf(colorButton.current), 4, COLOR_MENU_SIZE, viewport(bridge.overlay())) : at;
   const vp = viewport();
   const turnHeight = Math.min(TURN_ITEMS.length * 29 + 8, vp.height - 26);
   const turnAt = { left: at.left + TOOLBAR_SIZE.width - 8, top: Math.max(13, Math.min(at.top, vp.height - 13 - turnHeight)) }; // 도구 오른쪽 끝 −8 (겹침)

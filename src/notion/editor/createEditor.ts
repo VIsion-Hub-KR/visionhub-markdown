@@ -17,6 +17,8 @@ import { notionInputRules, undoShortcut } from './inputRules';
 import { nodeViewsPlugin } from './nodeViews';
 import { numberingPlugin } from './numbering';
 import { placeholderPlugin } from './placeholder';
+import { tableRangePlugin } from './tableRange';
+import { tableStylePlugin } from './tableStyle';
 
 export type NotionTheme = 'light' | 'dark';
 
@@ -81,10 +83,12 @@ export function createNotionEditor(options: NotionEditorOptions): NotionEditorIn
       notionClipboardPlugin(),
       notionInputRules(),
       keymap({ 'Mod-z': undoShortcut }), // before keymap.ts: its undoInputRule leaves the caret after the text (L-14)
+      tableRangePlugin(), // cell range (부록6D D1-15): its Esc / Backspace / Delete / ⌘C come before keymap.ts
       notionKeymap(notionSchema, hooks),
       fallbackKeymap(),
       history(),
       numberingPlugin(),
+      tableStylePlugin(), // column widths, row/column colors on cells (부록6D D1-09, D1-17)
       placeholderPlugin(() => editable),
       slashMenuPlugin(), // after placeholderPlugin: the `+` guide text wins over the normal one (W5)
       mentionMenuPlugin(), // `@` menu (W16)

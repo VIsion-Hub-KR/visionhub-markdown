@@ -39,6 +39,8 @@
   font-variant-ligatures: none;
 }
 .nb-doc *::selection { background: var(--nb-selection); }
+/* 파일 이름 제목: 본문 열 720 안, 글자 x 8(블록 6 + 글 상자 2), 제목1 크기, 배경 없음. 편집 영역 밖이라 저장되지 않는다. */
+.nb-page-title { max-width: 720px; margin: 0 auto; padding: 0 8px; font-size: 30px; line-height: 39px; font-weight: 600; color: var(--nb-text); overflow-wrap: break-word; word-break: break-word; }
 .nb-doc .ProseMirror-selectednode { outline: none; }
 .nb-doc.ProseMirror-hideselection *::selection { background: transparent; }
 .nb-doc.ProseMirror-hideselection { caret-color: transparent; }
@@ -551,6 +553,9 @@
 /* 표 x 14(본문+14), 칸 120×35(최소 120·최대 240), 안쪽 7 9, 14/20, 머리 500, 테두리 1 */
 .nb-block[data-type='table'] { --nb-pt: 16px; --nb-pb: 32px; --nb-px: 0px; }
 .nb-block[data-type='table'] > .nb-content { padding: 0 0 0 14px; overflow-x: auto; }
+/* Notion's table scroller spans the page frame, so a table may pass the body (너비에 맞추기 = body − 13 → 2px past the
+   706px box) without a scrollbar. Top-level tables scroll into the right page margin (Notion: to the frame edge). */
+.nb-doc > .nb-block[data-type='table'] > .nb-content { margin-right: calc(-1 * var(--nb-page-pad-x)); }
 .nb-block[data-type='table'] table { border-collapse: collapse; border-spacing: 0; margin: 0; table-layout: auto; }
 .nb-block[data-type='table'] :is(td, th) {
   min-width: 120px;
@@ -570,18 +575,36 @@
 .nb-block[data-type='table'] > .nb-content[data-header-row='true'] tr:first-child > td,
 .nb-block[data-type='table'] > .nb-content[data-header-column='true'] tr > td:first-child {
   font-weight: 500;
+}
+/* 머리 배경은 색 없는 칸만: 칸·열·행 색(글자색도)이 이김 (부록6D D1-17) */
+.nb-block[data-type='table'] th:not([data-color], [data-cell-color]),
+.nb-block[data-type='table'] > .nb-content[data-header-row='true'] tr:first-child > td:not([data-color], [data-cell-color]),
+.nb-block[data-type='table'] > .nb-content[data-header-column='true'] tr > td:first-child:not([data-color], [data-cell-color]) {
   background: var(--nb-table-header-bg);
 }
 .nb-block[data-type='table'] :is(td, th)[data-focused] { outline: 2px solid var(--nb-table-focus); outline-offset: -1px; border-radius: 2px; }
-.nb-doc :is(td, th)[data-color='gray_bg'] { background: var(--nb-gray-block-bg); }
-.nb-doc :is(td, th)[data-color='brown_bg'] { background: var(--nb-brown-block-bg); }
-.nb-doc :is(td, th)[data-color='orange_bg'] { background: var(--nb-orange-block-bg); }
-.nb-doc :is(td, th)[data-color='yellow_bg'] { background: var(--nb-yellow-block-bg); }
-.nb-doc :is(td, th)[data-color='green_bg'] { background: var(--nb-green-block-bg); }
-.nb-doc :is(td, th)[data-color='blue_bg'] { background: var(--nb-blue-block-bg); }
-.nb-doc :is(td, th)[data-color='purple_bg'] { background: var(--nb-purple-block-bg); }
-.nb-doc :is(td, th)[data-color='pink_bg'] { background: var(--nb-pink-block-bg); }
-.nb-doc :is(td, th)[data-color='red_bg'] { background: var(--nb-red-block-bg); }
+/* 칸 범위(editor/tableRange.ts)가 있는 동안: 범위 상자만 보임. 포커스 칸 상자·글 선택 칠 없음 (raw t_cellsel: 범위 상자와 손잡이만) */
+.nb-doc[data-cell-range] .nb-block[data-type='table'] :is(td, th)[data-focused] { outline: none; }
+.nb-doc[data-cell-range] *::selection { background: transparent; }
+/* 칸 색 = 칸 자신(data-color) 또는 editor/tableStyle.ts가 고른 칸 > 열 > 행 색(data-cell-color). 글자색 9, 배경 9 (D1-17) */
+.nb-block[data-type='table'] :is(td, th):is([data-color='gray'], [data-cell-color='gray']) { color: var(--nb-gray); }
+.nb-block[data-type='table'] :is(td, th):is([data-color='brown'], [data-cell-color='brown']) { color: var(--nb-brown); }
+.nb-block[data-type='table'] :is(td, th):is([data-color='orange'], [data-cell-color='orange']) { color: var(--nb-orange); }
+.nb-block[data-type='table'] :is(td, th):is([data-color='yellow'], [data-cell-color='yellow']) { color: var(--nb-yellow); }
+.nb-block[data-type='table'] :is(td, th):is([data-color='green'], [data-cell-color='green']) { color: var(--nb-green); }
+.nb-block[data-type='table'] :is(td, th):is([data-color='blue'], [data-cell-color='blue']) { color: var(--nb-blue); }
+.nb-block[data-type='table'] :is(td, th):is([data-color='purple'], [data-cell-color='purple']) { color: var(--nb-purple); }
+.nb-block[data-type='table'] :is(td, th):is([data-color='pink'], [data-cell-color='pink']) { color: var(--nb-pink); }
+.nb-block[data-type='table'] :is(td, th):is([data-color='red'], [data-cell-color='red']) { color: var(--nb-red); }
+.nb-block[data-type='table'] :is(td, th):is([data-color='gray_bg'], [data-cell-color='gray_bg']) { background: var(--nb-gray-block-bg); }
+.nb-block[data-type='table'] :is(td, th):is([data-color='brown_bg'], [data-cell-color='brown_bg']) { background: var(--nb-brown-block-bg); }
+.nb-block[data-type='table'] :is(td, th):is([data-color='orange_bg'], [data-cell-color='orange_bg']) { background: var(--nb-orange-block-bg); }
+.nb-block[data-type='table'] :is(td, th):is([data-color='yellow_bg'], [data-cell-color='yellow_bg']) { background: var(--nb-yellow-block-bg); }
+.nb-block[data-type='table'] :is(td, th):is([data-color='green_bg'], [data-cell-color='green_bg']) { background: var(--nb-green-block-bg); }
+.nb-block[data-type='table'] :is(td, th):is([data-color='blue_bg'], [data-cell-color='blue_bg']) { background: var(--nb-blue-block-bg); }
+.nb-block[data-type='table'] :is(td, th):is([data-color='purple_bg'], [data-cell-color='purple_bg']) { background: var(--nb-purple-block-bg); }
+.nb-block[data-type='table'] :is(td, th):is([data-color='pink_bg'], [data-cell-color='pink_bg']) { background: var(--nb-pink-block-bg); }
+.nb-block[data-type='table'] :is(td, th):is([data-color='red_bg'], [data-cell-color='red_bg']) { background: var(--nb-red-block-bg); }
 /* 행·열 알약 18×6 / 6×18, 테두리 2(배경색), 모서리 4 (부록6D D1-01) */
 .nb-table-pill { position: absolute; width: 18px; height: 6px; border: 2px solid var(--nb-table-pill-border); border-radius: 4px; background: var(--nb-table-pill); cursor: pointer; }
 .nb-table-pill[data-axis='row'] { width: 6px; height: 18px; }
@@ -869,18 +892,84 @@
 .nb-handle-drag svg { width: 10px; height: 16px; }
 /* 아이콘을 넣지 않으면 CSS가 그림(+ / 점 6개) */
 :is(.nb-handle-plus, .nb-handle-drag):empty::before { content: ''; display: block; background: currentColor; }
-.nb-handle-plus:empty::before {
+.nb-handle-plus:empty::before,
+.nb-table-bar::before {
   width: 16px;
   height: 16px;
   -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M7.25 2.5h1.5v4.75h4.75v1.5H8.75v4.75h-1.5V8.75H2.5v-1.5h4.75z'/%3E%3C/svg%3E") center / contain no-repeat;
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M7.25 2.5h1.5v4.75h4.75v1.5H8.75v4.75h-1.5V8.75H2.5v-1.5h4.75z'/%3E%3C/svg%3E") center / contain no-repeat;
 }
-.nb-handle-drag:empty::before {
+.nb-handle-drag:empty::before,
+.nb-table-pill[data-pressed]::before {
   width: 10px;
   height: 16px;
   -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 16'%3E%3Ccircle cx='2.5' cy='3' r='1.4'/%3E%3Ccircle cx='7.5' cy='3' r='1.4'/%3E%3Ccircle cx='2.5' cy='8' r='1.4'/%3E%3Ccircle cx='7.5' cy='8' r='1.4'/%3E%3Ccircle cx='2.5' cy='13' r='1.4'/%3E%3Ccircle cx='7.5' cy='13' r='1.4'/%3E%3C/svg%3E") center / contain no-repeat;
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 16'%3E%3Ccircle cx='2.5' cy='3' r='1.4'/%3E%3Ccircle cx='7.5' cy='3' r='1.4'/%3E%3Ccircle cx='2.5' cy='8' r='1.4'/%3E%3Ccircle cx='7.5' cy='8' r='1.4'/%3E%3Ccircle cx='2.5' cy='13' r='1.4'/%3E%3Ccircle cx='7.5' cy='13' r='1.4'/%3E%3C/svg%3E") center / contain no-repeat;
 }
+
+/* 표 조작(ui/TableControls.tsx) — 부록6D D1-01·D1-04·D1-10·D1-22·D1-23.
+   알약 자체(18×6 / 6×18)는 위 표 절. 선택 상자·표시선·누른 버튼의 측정색 rgb(39,131,222)·rgb(25,94,167)은 표준 대비 값이라
+   앱(고대비)은 포커스 칸 색(--nb-table-focus)을 씀(추론). */
+/* 누른 알약 = 버튼: 행 14×22 / 열 22×14, 배경·테두리 1px 파랑, 모서리 4, 흰 점 6개(⋮⋮와 같은 그림), 커서 grab */
+.nb-table-pill[data-pressed] {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 14px;
+  border: 1px solid var(--nb-table-focus);
+  background: var(--nb-table-focus);
+  color: var(--nb-table-button-icon);
+  cursor: grab;
+}
+.nb-table-pill[data-pressed][data-axis='row'] { width: 14px; height: 22px; }
+.nb-table-pill[data-pressed]::before { content: ''; flex: none; display: block; background: currentColor; }
+.nb-table-pill[data-pressed][data-axis='col']::before { transform: rotate(90deg); } /* 열 버튼 22×14에 맞게 점을 가로로(추론) */
+/* 선택 상자: 행(표 폭×36) / 열(121×표 높이), 2px, 모서리 2, 알약 아래 (t_handlemenus z 3 < 알약 z 4) */
+.nb-table-selection { border: 2px solid var(--nb-table-focus); border-radius: 2px; pointer-events: none; }
+/* 열 너비 막대: 칸 오른쪽 테두리 위 3px(칸 높이+1), 커서 col-resize. 올리면 그 열의 막대가 파랗게(150ms, 지연 50ms),
+   끄는 중에는 그 열의 모든 칸 막대가 파란 세로선 (D1-09, raw t_colresize: 측정 막대 둘이 함께 파래짐) */
+.nb-table-resize { background: transparent; cursor: col-resize; transition: background 0.15s 0.05s; }
+.nb-table-resize[data-active] { background: var(--nb-table-focus); }
+/* 칸 범위: 범위 전체에 2px 상자 하나(채움 없음, 모서리 2) + 오른쪽 테두리 가운데 6×12 손잡이(흰 테두리 2, 모서리 3) (D1-15).
+   손잡이 테두리는 알약 테두리와 같은 배경색 토큰(어두운 화면 값은 추론). 손잡이 동작은 측정 안 됨: 누를 수 없게 둠(추론) */
+.nb-table-range { border: 2px solid var(--nb-table-focus); border-radius: 2px; pointer-events: none; }
+.nb-table-range-handle { border: 2px solid var(--nb-table-pill-border); border-radius: 3px; background: var(--nb-table-focus); pointer-events: none; }
+/* 옮기기 표시선 3px, 칸마다 한 조각 (D1-22·D1-23) */
+.nb-table-drop { background: var(--nb-table-focus); pointer-events: none; }
+/* 끄는 중 사본: 그 행·열 칸의 사본, 불투명도 0.9, 한 축으로만 움직임 */
+.nb-table-ghost { left: 0; top: 0; width: 0; height: 0; opacity: 0.9; pointer-events: none; }
+.nb-table-ghost-cell {
+  position: absolute;
+  overflow: hidden;
+  padding: 7px 9px;
+  border: 1px solid var(--nb-table-border);
+  background: var(--nb-bg);
+  color: var(--nb-text);
+  font-family: var(--nb-font);
+  font-size: 14px;
+  line-height: 20px;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  word-break: break-word;
+}
+/* + 막대: 아래 표 폭×16(표 아래 8) / 오른쪽 16×표 높이(표 오른쪽 8), 투명, 가운데 + 12×12, 모서리 4,
+   hover 배경 0.02s ease-in, 커서 row-resize / col-resize. 약 50ms 뒤 나타나 약 150ms에 불투명 (raw t_table_bars tl) */
+.nb-table-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+  color: var(--nb-table-bar-icon);
+  cursor: row-resize;
+  transition: background 0.02s ease-in;
+  animation: nb-fade 0.1s ease-out 0.05s both;
+}
+.nb-table-bar[data-side='right'] { cursor: col-resize; }
+.nb-table-bar:is(:hover, [data-dragging]) { background: var(--nb-table-bar-hover); }
+.nb-table-bar::before { content: ''; flex: none; display: block; width: 12px; height: 12px; background: currentColor; }
+/* 막대 안내: 막대 가운데 아래 6, 12px/16.8 굵기 400, "클릭"·"드래그"만 굵게, 두 줄 가운데 (raw t_table_add bottomTooltip) */
+.nb-tooltip.nb-table-bar-tip { font-weight: 400; }
 
 /* 끌기: 표시선 4px·opacity 0.2s, 사본 불투명도 0.4·그림자 없음, 토글·콜아웃 덮개 (REA §9-2) */
 .nb-drop-line {

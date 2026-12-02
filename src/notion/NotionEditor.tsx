@@ -24,6 +24,8 @@ type Props = {
   onReady?: () => void;
   /** Read-only view: a link click other than `#제목` goes here instead of navigating the window. */
   onLink?: (href: string) => void;
+  /** Page title above the document (the file name); display only, outside the editable document and never saved. */
+  title?: string;
 };
 
 /** Same image policy as the reader: https and inline data images directly, relative paths through the app. */
@@ -36,7 +38,7 @@ function imageResolver(documentPath: string | undefined) {
 }
 
 /** Notion-style block editor with the props of components/VisualEditor; `editable={false}` is the reading view. */
-export function NotionEditor({ source, onChange, onError, onSnapshotReady, editable = true, theme = 'light', documentPath, onHeadings, onReady, onLink }: Props) {
+export function NotionEditor({ source, onChange, onError, onSnapshotReady, editable = true, theme = 'light', documentPath, onHeadings, onReady, onLink, title }: Props) {
   const docRef = useRef<HTMLDivElement>(null);
   const editor = useRef<NotionEditorInstance | null>(null);
   const onChangeRef = useRef(onChange);
@@ -153,6 +155,7 @@ export function NotionEditor({ source, onChange, onError, onSnapshotReady, edita
     onPointerDownCapture={arm}
     onKeyDownCapture={event => { if (!['Shift', 'Meta', 'Control', 'Alt', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) arm(); }}
   >
+    {title !== undefined && <h1 className="nb-page-title">{title}</h1>}
     <div ref={docRef} className="nb-doc" />
     <div className="nb-overlay"><SlashMenu bridge={bridge} /><BlockControls bridge={bridge} onEditIcon={inline.hooks.openIconPicker} /><InlineMenus controller={inline} bridge={bridge} /></div>
   </div>;

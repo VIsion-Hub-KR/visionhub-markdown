@@ -53,6 +53,15 @@ export async function onOpenPaths(callback: (paths: string[]) => void): Promise<
   }, { target: windowLabel() });
 }
 
+// Existence only (no content or metadata); the browser preview treats every path as present.
+export async function existingPaths(paths: string[]): Promise<boolean[]> {
+  return isNative() ? invoke('existing_paths', { paths }) : paths.map(() => true);
+}
+
+export async function onWindowFocus(callback: () => void): Promise<() => void> {
+  return isNative() ? getCurrentWindow().onFocusChanged(event => { if (event.payload) callback(); }) : () => {};
+}
+
 export async function resolveLocalImage(documentPath: string, imagePath: string): Promise<string | null> {
   if (!isNative()) return null;
   return invoke('resolve_local_image', { documentPath, imagePath });

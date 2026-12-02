@@ -2,27 +2,34 @@ import type { Node as PMNode } from '@milkdown/kit/prose/model';
 import { TextSelection, type Command } from '@milkdown/kit/prose/state';
 import type { EditorView } from '@milkdown/kit/prose/view';
 import {
-  ChevronRight, Code, Columns2, Columns3, Columns4, Copy, Heading1, Heading2, Heading3, Heading4, Lightbulb, List, ListOrdered, Palette, Quote,
-  Repeat2, Sigma, Smile, SquareCheck, TextQuote, Trash2, Type, type LucideIcon,
+  ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ChevronRight, Code, Columns2, Columns3, Columns4, Copy, Eraser, Heading1, Heading2, Heading3, Heading4,
+  Lightbulb, List, ListOrdered, MoveHorizontal, Palette, PanelLeft, PanelTop, Quote, Repeat2, Sigma, Smile, SquareCheck, TextQuote, Trash2, Type,
+  type LucideIcon,
 } from 'lucide-react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from 'react';
-import { BlockSelection, deleteSelectedBlocks, duplicateBlocks, selectedContainers, targetContainers, turnInto, turnIntoColumns, type TurnTarget } from '../commands';
+import {
+  BlockSelection, deleteSelectedBlocks, duplicateBlocks, fitToWidth, selectedContainers, setHeaderColumn, setHeaderRow, targetContainers, turnInto, turnIntoColumns,
+  type TurnTarget,
+} from '../commands';
 import { blockAt, prevSibling, topMost, type BlockRef } from '../commands/structure';
 import type { NotionBridge } from '../editor/bridge';
 import { contentOf, type BulletFormat } from '../schema';
 import { atPoint, belowBlock, besideHandle, box, rightOf, submenuBeside, toBox, type Box, type Placed } from './drag/geometry';
+import { viewport as visibleArea } from './inlineKit';
 import { calloutDefaults, recentColors, rememberCalloutColor, rememberColor } from './prefs';
 
 // Block menu (⋮⋮ click, ⌘/, code toolbar ⋯, right click) with the 전환 / 색 / 목록 형식 / 인용 크기 submenus.
 // REA 본문 §3-2·§7, 추가측정 §3-3 T-1~T-15·§3-5 K-4~K-8·§3-8 H-12·§3-11 D-7~D-11, 부록6D D2·D7·D9·D11, 검수3 B1~B10,
 // 검수4 블록 종류별 메뉴·우클릭, raw audit_3/t3_blockmenu.json, audit_4/raw/b06_blockmenus.json.
 //
-// Kept from Notion's menu: 전환, 색, 목록 형식(번호·글머리 목록), 인용 크기, 아이콘 편집, 복제 ⌘D, 삭제 Del.
+// Kept from Notion's menu: 전환, 색, 목록 형식(번호·글머리 목록), 인용 크기, 아이콘 편집, table 너비에 맞추기 and the
+// 제목 행 switches (header row, header column: the file stores `<col width>`, header-row, header-column; 부록6D D1-13·D1-14·D1-19),
+// 복제 ⌘D, 삭제 Del.
 // Left out (no meaning for a local Markdown file): 블록 링크 복사 ⌘⌃L (no block links; brief: skip clipboard of
 // links), 옮기기 ⌘⇧P (to another page), 댓글 ⌘⇧M, 편집 내용 제안 ⌘⇧⌥X, 여기에서 발표, AI에게 질문하기 ⌘J,
 // 최종 편집 일시·편집자 (no edit history), and the per-type extras that the file cannot store or another UI owns:
 // code 캡션·줄바꿈·언어·포맷팅·복사, image 바꾸기·복사·다운로드·캡션·맞춤,
-// table 데이터베이스로 전환·너비에 맞추기·제목 행/열, 페이지·페이지 위치·동기화 블록 전환 targets.
+// table 데이터베이스로 전환 (no databases in a Markdown file), 페이지·페이지 위치·동기화 블록 전환 targets.
 
 // ── model (pure) ──────────────────────────────────────────────────
 
@@ -35,9 +42,13 @@ export type MenuAction =
   | { type: 'bulletFormat'; format: BulletFormat | null }
   | { type: 'quoteSize'; size: 'default' | 'large' }
   | { type: 'editIcon' }
+  | { type: 'fitWidth' }
+  | { type: 'headerRow' }
+  | { type: 'headerColumn' }
   | { type: 'duplicate' }
   | { type: 'delete' };
-export type MenuEntry = {
+/** One menu row. `A` = its action type (the table row/column menu has its own, TableMenu.tsx). */
+export type MenuEntry<A = MenuAction> = {
   id: string;
   label: string;
   icon?: IconKey;
@@ -45,16 +56,21 @@ export type MenuEntry = {
   swatch?: { value: string | null; background: boolean };
   hint?: string;
   submenu?: SubmenuKind;
-  action?: MenuAction;
+  action?: A;
+  /** A switch row (제목 행): its state; picking it flips it and the menu stays open (raw t_tabletoggles menuAfterToggle). */
+  toggle?: boolean;
 };
 export type MenuGroup = { label?: string; entries: MenuEntry[] };
 export type MenuModel = { title: string; groups: MenuGroup[]; info: string | null };
 
-type IconKey = keyof typeof ICONS;
+export type IconKey = keyof typeof ICONS;
 const ICONS = {
   turn: Repeat2, color: Palette, listFormat: ListOrdered, quoteSize: TextQuote, editIcon: Smile, duplicate: Copy, delete: Trash2,
   text: Type, h1: Heading1, h2: Heading2, h3: Heading3, h4: Heading4, bulleted: List, numbered: ListOrdered, todo: SquareCheck,
   toggle: ChevronRight, code: Code, quote: Quote, callout: Lightbulb, equation: Sigma, col2: Columns2, col3: Columns3, col4: Columns4,
+  // table (부록6D D1-10~D1-14, D1-19; Notion's own glyphs were not measured, these are the nearest lucide icons — inference)
+  fitWidth: MoveHorizontal, headerRow: PanelTop, headerColumn: PanelLeft, insertAbove: ArrowUp, insertBelow: ArrowDown, insertLeft: ArrowLeft,
+  insertRight: ArrowRight, clear: Eraser,
 } satisfies Record<string, LucideIcon>;
 
 /** Block type names shown under the search box (raw b06: toggle headings show "제목N" without "토글"). */
@@ -179,6 +195,15 @@ export function blockMenuModel(doc: PMNode, targets: readonly number[]): MenuMod
     if (type === 'bulleted' && runStart) firstGroup.push({ id: 'bulletFormat', label: '목록 형식', icon: 'listFormat', submenu: 'bulletFormat' });
     if (type === 'quote') firstGroup.push({ id: 'quoteSize', label: '인용 크기', icon: 'quoteSize', submenu: 'quoteSize' });
     if (type === 'callout') firstGroup.push({ id: 'editIcon', label: '아이콘 편집', icon: 'editIcon', action: { type: 'editIcon' } }); // H-12
+    if (type === 'table') {
+      // 부록6D D1-19 order without 데이터베이스로 전환: 너비에 맞추기, 제목 행 (header row), 제목 행 (header column; the Korean UI names both "제목 행").
+      const table = contentOf(first.node);
+      firstGroup.push(
+        { id: 'fitWidth', label: '너비에 맞추기', icon: 'fitWidth', action: { type: 'fitWidth' } },
+        { id: 'headerRow', label: '제목 행', icon: 'headerRow', action: { type: 'headerRow' }, toggle: !!table.attrs.headerRow },
+        { id: 'headerColumn', label: '제목 행', icon: 'headerColumn', action: { type: 'headerColumn' }, toggle: !!table.attrs.headerColumn },
+      );
+    }
   }
   const groups: MenuGroup[] = [];
   if (refs.length) {
@@ -207,6 +232,7 @@ const ALIASES: Record<string, string> = {
   turn: 'turn into convert 변환', color: 'color colour', duplicate: 'duplicate copy', delete: 'delete remove', listFormat: 'list format', bulletFormat: 'list format bullet',
   quoteSize: 'quote size', editIcon: 'icon emoji', 'turn-text': 'text paragraph', 'turn-code': 'code', 'turn-quote': 'quote', 'turn-callout': 'callout',
   'turn-equation': 'equation math', 'turn-bulleted': 'bullet list', 'turn-numbered': 'numbered list', 'turn-todo': 'todo to-do check', 'turn-toggle': 'toggle',
+  fitWidth: 'fit width', headerRow: 'header row', headerColumn: 'header column',
 };
 
 /**
@@ -257,6 +283,20 @@ export function runMenuAction(view: EditorView, targets: readonly number[], acti
     case 'editIcon':
       env.editIcon?.(targets[0]);
       return !!env.editIcon;
+    case 'fitWidth': {
+      // Notion: page body 720 → 4 × 176.75 = 707 = body − 13 (부록6D D1-14, raw t_tabletoggles afterFit). The table block
+      // spans its column (px 0), so its width stands for the body; nested tables use their own block width (inference).
+      // No layout (jsdom, hidden editor) → the measured 720 page (inference).
+      const width = (view.nodeDOM(targets[0]) as HTMLElement | null)?.getBoundingClientRect?.().width ?? 0;
+      return run((state, dispatch) => { const tr = fitToWidth(state, targets[0], (width > 0 ? width : 720) - 13); if (tr) dispatch?.(tr); return !!tr; });
+    }
+    case 'headerRow':
+    case 'headerColumn': {
+      const block = view.state.doc.nodeAt(targets[0]);
+      if (!block || contentOf(block).type.name !== 'table') return false;
+      const set = action.type === 'headerRow' ? setHeaderRow : setHeaderColumn;
+      return run((state, dispatch) => { const tr = set(state, targets[0], !contentOf(block).attrs[action.type]); if (tr) dispatch?.(tr); return !!tr; });
+    }
     default: {
       const { state } = view;
       const tr = state.tr;
@@ -303,6 +343,7 @@ export function openBlockMenu(view: EditorView, at?: { pos: number; anchor: HTML
 // ── component ─────────────────────────────────────────────────────
 
 type SubState = { kind: SubmenuKind; row: number; active: number };
+const STAYS_OPEN = new Set<MenuAction['type']>(['fitWidth', 'headerRow', 'headerColumn']);
 
 function Icon({ name }: { name?: IconKey }) {
   if (!name) return null;
@@ -318,7 +359,8 @@ function Swatch({ value, background }: { value: string | null; background: boole
   return <span className="nb-menu-icon" aria-hidden="true"><span className="nb-color-swatch" style={style}>{background ? '' : 'A'}</span></span>;
 }
 
-function Row({ entry, active, onHover, onPick, rowRef }: { entry: MenuEntry; active: boolean; onHover: () => void; onPick: () => void; rowRef?: (el: HTMLDivElement | null) => void }) {
+/** One menu row: icon or color swatch, label, shortcut hint, submenu arrow or switch. Also used by TableMenu.tsx. */
+export function Row({ entry, active, onHover, onPick, rowRef }: { entry: MenuEntry<unknown>; active: boolean; onHover: () => void; onPick: () => void; rowRef?: (el: HTMLDivElement | null) => void }) {
   return <div
     ref={rowRef}
     className="nb-menu-item"
@@ -333,14 +375,13 @@ function Row({ entry, active, onHover, onPick, rowRef }: { entry: MenuEntry; act
     <span className="nb-menu-text">{entry.label}</span>
     {entry.hint && <span className="nb-menu-hint">{entry.hint}</span>}
     {entry.submenu && <span className="nb-menu-arrow" aria-hidden="true">›</span>}
+    {entry.toggle !== undefined && <span className="nb-switch" role="switch" aria-checked={entry.toggle} aria-label={entry.label} />}
   </div>;
 }
 
-const viewportSize = () => ({ width: window.innerWidth, height: window.innerHeight });
-
 function anchorPlacement(bridge: NotionBridge, request: BlockMenuRequest, size: { width: number; height: number }): Placed | null {
   const { anchor } = request;
-  const viewport = viewportSize();
+  const viewport = visibleArea(bridge.overlay()); // x: the visible editor area (sidebar, outline)
   if (anchor.kind === 'handle') return besideHandle(anchor.rect, size, viewport);
   if (anchor.kind === 'button') return rightOf(anchor.rect, size, viewport);
   if (anchor.kind === 'point') return atPoint(anchor.x, anchor.y, size, viewport);
@@ -367,8 +408,11 @@ export function BlockMenu({ bridge, request, onClose, env }: {
   const [place, setPlace] = useState<Placed | null>(null);
   const [subPlace, setSubPlace] = useState<Placed | null>(null);
   const acting = useRef(false);
+  // The document the menu shows: request.doc, then the result of its own switch / 너비에 맞추기 (the menu stays open).
+  const [doc, setDoc] = useState(request.doc);
+  const docRef = useRef(request.doc);
   const recent = useMemo(() => recentColors()[0] ?? null, []);
-  const model = useMemo(() => blockMenuModel(request.doc, request.targets), [request]);
+  const model = useMemo(() => blockMenuModel(doc, request.targets), [doc, request]);
   const rows = useMemo(() => searchEntries(model, query), [model, query]);
   const subGroups = sub ? submenuGroups(sub.kind, recent) : [];
   const subRows = subGroups.flatMap(group => group.entries);
@@ -386,7 +430,7 @@ export function BlockMenu({ bridge, request, onClose, env }: {
     if (!sub || !subRef.current || !cardRef.current) { setSubPlace(null); return; }
     const row = rowEls.current[sub.row];
     if (!row) return;
-    setSubPlace(submenuBeside(toBox(cardRef.current.getBoundingClientRect()), toBox(row.getBoundingClientRect()), { width: subRef.current.offsetWidth, height: subRef.current.offsetHeight }, viewportSize()));
+    setSubPlace(submenuBeside(toBox(cardRef.current.getBoundingClientRect()), toBox(row.getBoundingClientRect()), { width: subRef.current.offsetWidth, height: subRef.current.offsetHeight }, visibleArea(bridge.overlay())));
   }, [sub?.kind, sub?.row, place]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // 검수3 B4: the search box has the focus at once (after placement: a hidden card cannot take focus).
@@ -405,13 +449,22 @@ export function BlockMenu({ bridge, request, onClose, env }: {
     const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape' && !cardRef.current?.contains(document.activeElement)) { event.preventDefault(); event.stopPropagation(); onClose(true); } };
     document.addEventListener('pointerdown', onDown, true);
     document.addEventListener('keydown', onKey, true);
-    const stop = bridge.subscribe(event => { if (event === 'update' && !acting.current && bridge.view?.state.doc !== request.doc) onClose(false); });
+    const stop = bridge.subscribe(event => { if (event === 'update' && !acting.current && bridge.view?.state.doc !== docRef.current) onClose(false); });
     return () => { document.removeEventListener('pointerdown', onDown, true); document.removeEventListener('keydown', onKey, true); stop(); };
   }, [bridge, request, onClose]);
 
   const pick = (entry: MenuEntry, row: number) => {
     if (entry.submenu) { setSub({ kind: entry.submenu, row, active: 0 }); return; }
     if (!entry.action) return;
+    if (STAYS_OPEN.has(entry.action.type)) {
+      // Table 제목 행 switches and 너비에 맞추기 leave the menu open (raw t_tabletoggles menuAfterToggle, menuAfterFit).
+      acting.current = true;
+      runMenuAction(view, request.targets, entry.action, env);
+      acting.current = false;
+      docRef.current = view.state.doc;
+      setDoc(view.state.doc);
+      return;
+    }
     acting.current = true;
     const editIcon = entry.action.type === 'editIcon';
     if (editIcon) onClose(false); // the icon picker takes the focus

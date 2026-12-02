@@ -109,8 +109,10 @@ describe('부록2 §2 블록 매핑', () => {
     check('| a | b |\n| --- | --- |\n| 1 | x\\|y |', 'table\n  | a | b |\n  | 1 | x|y |');
     check('<table header-column="true">\n<tr>\n<td>\nName\n</td>\n<td color="red_bg">\nValue\n</td>\n</tr>\n</table>',
       'table headerRow=false headerColumn=true\n  | Name | Value@red_bg |');
-    check('<table header-row="true">\n<tr>\n<td>\n줄1<br />줄2\n</td>\n<td color="blue">\n</td>\n</tr>\n</table>',
+    // Empty cell = `<td></td>` (부록6D §3 MCP); the older `<td>`↵`</td>` reads the same.
+    check('<table header-row="true">\n<tr>\n<td>\n줄1<br />줄2\n</td>\n<td color="blue"></td>\n</tr>\n</table>',
       'table\n  | 줄1⏎줄2 | @blue |');
+    check('<table header-row="true">\n<tr>\n<td color="red">\n</td>\n</tr>\n</table>', 'table\n  | @red |', '<table header-row="true">\n<tr>\n<td color="red"></td>\n</tr>\n</table>');
   });
 
   it('다단(열): <columns><column ratio>', () => {

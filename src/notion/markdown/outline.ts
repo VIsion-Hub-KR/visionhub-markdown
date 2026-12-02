@@ -46,7 +46,7 @@ export function blockOutline(block: PMNode, depth = 0): string[] {
   if (type === 'table') content.forEach(row => {
     const cells: string[] = [];
     row.forEach(cell => cells.push(inlineOutline(cell) + (cell.attrs.color ? `@${cell.attrs.color}` : '')));
-    lines.push(`${pad}  | ${cells.join(' | ')} |`);
+    lines.push(`${pad}  | ${cells.join(' | ')} |${row.attrs.color ? ` row@${row.attrs.color}` : ''}`);
   });
   if (block.childCount > 1) block.child(1).forEach(child => lines.push(...blockOutline(child, depth + 1)));
   return lines;

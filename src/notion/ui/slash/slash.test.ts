@@ -332,6 +332,7 @@ describe('placement math (REA §7, 검수3 S9~S11)', () => {
     const viewport = { width: 1461, height: 1560 };
     expect(slashPlacement({ left: 375.56, top: 445.19, bottom: 463.19 }, 364.56, viewport)).toEqual({ placement: 'bottom', left: 364.56, y: 475.19 });
     expect(slashPlacement({ left: 0, top: 1060, bottom: 1078.19 }, 364.56, viewport).placement).toBe('bottom'); // room 481.8
+    expect(slashPlacement({ left: 210, top: 445, bottom: 463 }, 199, { ...viewport, left: 248 }).left).toBe(248); // sidebar covers x < 248
     expect(slashPlacement({ left: 0, top: 1049, bottom: 1098.19 }, 364.56, viewport).placement).toBe('bottom'); // room 461.8
     expect(slashPlacement({ left: 0, top: 1085.19, bottom: 1103.19 }, 364.56, viewport)).toEqual({ placement: 'top', left: 364.56, y: 1073.19 }); // room 456.8
     const small = { width: 1441, height: 868 };

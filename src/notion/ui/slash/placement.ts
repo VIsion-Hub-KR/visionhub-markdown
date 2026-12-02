@@ -21,9 +21,9 @@ export type SlashPlacement = { placement: 'bottom' | 'top'; left: number; /** ca
  * (t2b: below at 461.8 px room, above at 456.8 for a 448 card; t2g: below at 395, above at 345 for 347.2):
  * card bottom = caret top − 12. Kept inside the window horizontally (unmeasured).
  */
-export function slashPlacement(caret: CaretBox, anchorLeft: number, viewport: { width: number; height: number }): SlashPlacement {
+export function slashPlacement(caret: CaretBox, anchorLeft: number, viewport: { width: number; height: number; left?: number }): SlashPlacement {
   const height = slashMaxHeight(viewport.height);
-  const left = Math.max(0, Math.min(anchorLeft, viewport.width - SLASH_WIDTH));
+  const left = Math.max(viewport.left ?? 0, Math.min(anchorLeft, viewport.width - SLASH_WIDTH));
   return viewport.height - caret.bottom >= height + SLASH_GAP
     ? { placement: 'bottom', left, y: caret.bottom + SLASH_GAP }
     : { placement: 'top', left, y: caret.top - SLASH_GAP };

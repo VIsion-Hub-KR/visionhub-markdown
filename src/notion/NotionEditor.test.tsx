@@ -43,6 +43,20 @@ describe('NotionEditor (props of VisualEditor)', () => {
     expect(frame.querySelector(':scope > .nb-overlay')!.childElementCount).toBe(0);
     expect(doc.querySelectorAll('.nb-block')).toHaveLength(3);
   });
+  it('draws the page title above the document, outside the editable area, without changing the source', async () => {
+    const { frame, onChange } = await mount({ title: '대본_v1_02' });
+    const title = frame.querySelector(':scope > h1.nb-page-title')!;
+    expect(title.textContent).toBe('대본_v1_02');
+    expect(title.nextElementSibling?.classList.contains('nb-doc')).toBe(true);
+    expect(frame.querySelector('.nb-doc')!.contains(title)).toBe(false);
+    expect(frame.querySelector('.nb-doc')!.textContent).not.toContain('대본_v1_02');
+    await act(async () => { await wait(200); });
+    expect(onChange).not.toHaveBeenCalled();
+  });
+  it('draws no page title when none is given', async () => {
+    const { frame } = await mount();
+    expect(frame.querySelector('.nb-page-title')).toBeNull();
+  });
   it('never writes startup normalization or selection-only updates back to source', async () => {
     const { onChange, snapshot, editor, frame } = await mount();
     expect(snapshot()!()).toBeNull(); // not armed yet

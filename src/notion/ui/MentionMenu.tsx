@@ -44,10 +44,10 @@ export function MentionMenu({ bridge }: { bridge: NotionBridge }) {
   if (!items.length) return null;
   let at: { left: number; top: number };
   try {
-    const sign = view.coordsAtPos(s.from, 1), caret = view.coordsAtPos(s.to, -1), vp = viewport();
+    const sign = view.coordsAtPos(s.from, 1), caret = view.coordsAtPos(s.to, -1), vp = viewport(bridge.overlay());
     const height = heightFor(items.length);
     const top = vp.height - caret.bottom >= height + GAP ? caret.bottom + GAP : caret.top - GAP - height;
-    at = { left: Math.max(8, Math.min(sign.left - 7.6, vp.width - WIDTH - 8)), top }; // "@" − 7.6, caret bottom + 12 [측정 2026-12-02 메인 세션 M10]
+    at = { left: Math.max((vp.left ?? 0) + 8, Math.min(sign.left - 7.6, vp.width - WIDTH - 8)), top }; // "@" − 7.6, caret bottom + 12 [측정 2026-12-02 메인 세션 M10]
   } catch { return null; } // no layout (hidden editor)
 
   return <div key={session} ref={card} className="nb-menu-card nb-mention-menu" role="dialog" aria-label="멘션 메뉴" style={toOverlay(bridge, at)} onMouseDown={keepFocus}>

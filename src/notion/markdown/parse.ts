@@ -1,5 +1,5 @@
 import type { Attrs, Node as PMNode, Schema } from '@milkdown/kit/prose/model';
-import { canHaveChildren, newBlockId, normalizeColor, notionSchema } from '../schema';
+import { canHaveChildren, newBlockId, normalizeColor, notionSchema, type TableCol } from '../schema';
 import { COLON_FENCE, FOOTNOTE_DEF, labelKey, LINK_DEF, TITLE_LINE, validLabel } from './extended';
 import { decodeEntities, isInlineTag, matchTag, parseInline, type TagMatch } from './inline';
 
@@ -144,6 +144,8 @@ function isTableStart(lines: string[], i: number): boolean {
 }
 
 type Step = { nodes: PMNode[]; next: number };
+type TableCellSource = { color: string | null; text: string };
+type TableRowSource = { color: string | null; cells: TableCellSource[] };
 type Extent = { tag: TagMatch; content: string | null; source: string; next: number };
 
 class BlockParser {
@@ -561,42 +563,74 @@ class BlockParser {
   }
 
   styledTable(tag: TagMatch, content: string | null): PMNode[] | null {
-    // <table header-row header-column> with <tr>/<td|th color>. colgroup, row colors and fit-page-width are not
-    // representable in the table node → the whole table stays raw. 부록2 §3 표
-    if (!Object.keys(tag.attrs).every(key => key === 'header-row' || key === 'header-column')) return null;
-    const rows = this.items(content, ['tr']);
-    if (!rows || !rows.length) return null;
-    const cellRows: { color: string | null; text: string }[][] = [];
-    for (const row of rows) {
-      if (Object.keys(row.tag.attrs).length) return null;
+    // <table fit-page-width header-row header-column>, an optional first <colgroup> of <col width color />, <tr color>,
+    // <td|th color>. Any other attribute or element keeps the whole table raw. 부록2 §3 표, 부록6D §3
+    if (!Object.keys(tag.attrs).every(key => key === 'header-row' || key === 'header-column' || key === 'fit-page-width')) return null;
+    const fit = tag.attrs['fit-page-width'];
+    if (fit !== undefined && fit !== 'true' && fit !== 'false') return null;
+    const items = this.items(content, ['colgroup', 'tr']);
+    if (!items) return null;
+    let cols: TableCol[] | null = null;
+    if (items[0]?.tag.name === 'colgroup') {
+      cols = this.colgroup(items.shift()!);
+      if (!cols) return null;
+    }
+    if (!items.length) return null;
+    const rows: TableRowSource[] = [];
+    for (const row of items) {
+      if (row.tag.name !== 'tr' || !Object.keys(row.tag.attrs).every(key => key === 'color')) return null; // a second <colgroup> too
       const cells = this.items(row.content, ['td', 'th']);
       if (!cells || !cells.length) return null;
-      const out: { color: string | null; text: string }[] = [];
+      const out: TableCellSource[] = [];
       for (const cell of cells) {
         if (!Object.keys(cell.tag.attrs).every(key => key === 'color')) return null;
         out.push({ color: normalizeColor(cell.tag.attrs.color), text: (cell.content ?? '').replace(/^\n/, '').replace(/\n$/, '') });
       }
-      cellRows.push(out);
+      rows.push({ color: normalizeColor(row.tag.attrs.color), cells: out });
     }
-    return this.table(cellRows, tag.attrs['header-row'] === 'true', tag.attrs['header-column'] === 'true');
+    // More <col> than columns has no column to belong to: kept raw.
+    if (cols && cols.length > Math.max(...rows.map(row => row.cells.length))) return null;
+    return this.table(rows, {
+      headerRow: tag.attrs['header-row'] === 'true', headerColumn: tag.attrs['header-column'] === 'true',
+      cols, fitPageWidth: fit === undefined ? null : fit === 'true',
+    });
   }
 
-  table(rows: { color: string | null; text: string }[][], headerRow: boolean, headerColumn: boolean): PMNode[] {
+  /** `<colgroup>` of `<col />` with only width (a plain number, Notion writes 176.75 / 215) and color; else null → raw. */
+  colgroup(group: { tag: TagMatch; content: string | null }): TableCol[] | null {
+    if (Object.keys(group.tag.attrs).length) return null;
+    const cols = this.items(group.content, ['col']);
+    if (!cols) return null;
+    const out: TableCol[] = [];
+    for (const col of cols) {
+      const { width, color } = col.tag.attrs;
+      if (!Object.keys(col.tag.attrs).every(key => key === 'width' || key === 'color')) return null;
+      if (col.content !== null && !isBlank(col.content)) return null;
+      if (width !== undefined && !/^\d+(?:\.\d+)?$/.test(width)) return null;
+      out.push({ width: width === undefined ? null : Number(width), color: normalizeColor(color) });
+    }
+    return out;
+  }
+
+  /** Rows are padded to the widest row, cols to the column count. */
+  table(rows: TableRowSource[], attrs: { headerRow: boolean; headerColumn: boolean; cols?: TableCol[] | null; fitPageWidth?: boolean | null }): PMNode[] {
     const { schema } = this;
-    const width = Math.max(...rows.map(row => row.length));
+    const width = Math.max(...rows.map(row => row.cells.length));
     const rowNodes = rows.map(row => {
-      const cells = [...row];
+      const cells = [...row.cells];
       while (cells.length < width) cells.push({ color: null, text: '' });
-      return schema.nodes.table_row.create(null, cells.map(cell => schema.nodes.table_cell.create({ color: cell.color }, this.inline(cell.text))));
+      return schema.nodes.table_row.create({ color: row.color }, cells.map(cell => schema.nodes.table_cell.create({ color: cell.color }, this.inline(cell.text))));
     });
-    return this.make('table', { headerRow, headerColumn }, rowNodes);
+    const cols = attrs.cols ? [...attrs.cols] : null;
+    while (cols && cols.length < width) cols.push({ width: null, color: null });
+    return this.make('table', { ...attrs, cols, fitPageWidth: attrs.fitPageWidth ?? null }, rowNodes);
   }
 
   pipeTable(lines: string[], i: number): Step {
     const rows = [splitRow(lines[i])];
     let j = i + 2;
     while (j < lines.length && !isBlank(lines[j]) && lines[j].includes('|')) rows.push(splitRow(lines[j++]));
-    return { nodes: this.table(rows.map(row => row.map(text => ({ color: null, text }))), true, false), next: j };
+    return { nodes: this.table(rows.map(row => ({ color: null, cells: row.map(text => ({ color: null, text })) })), { headerRow: true, headerColumn: false }), next: j };
   }
 
   // ── Markdown blocks ─────────────────────────────────────────────────────

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { TextSelection, type EditorState } from '@milkdown/kit/prose/state';
 import type { NotionBridge } from '../editor/bridge';
 import { emojiGroups, emojiInfo, searchEmoji, searchEmojiGrouped, type Emoji, type EmojiGroup } from './emoji';
-import { emojiQuery, type Point, type Size } from './inline';
+import { emojiQuery, type Point, type Viewport } from './inline';
 import { keepFocus, toOverlay, viewport } from './inlineKit';
 import { recentEmoji, rememberEmoji } from './prefs';
 import { EMOJI_PICKER_EVENT, type EmojiPickerRequest } from './slash/execute';
@@ -28,10 +28,10 @@ const WIDTH = 408;
  * its bottom + 4 [측정 2026-12-02 메인 세션 M10: card 507.7/537, caret 507.7/533]. Above the caret when there is no room
  * below (추론).
  */
-export function emojiPickerPlacement(caret: Caret, vp: Size, height = 356): Point {
+export function emojiPickerPlacement(caret: Caret, vp: Viewport, height = 356): Point {
   let top = caret.bottom + 4;
   if (top + height > vp.height - 8 && caret.top - 4 - height >= 8) top = caret.top - 4 - height;
-  return { left: Math.max(8, Math.min(caret.left, vp.width - WIDTH - 8)), top };
+  return { left: Math.max((vp.left ?? 0) + 8, Math.min(caret.left, vp.width - WIDTH - 8)), top };
 }
 
 /** ":query" from the pinned ":" to the caret (any letter before it, empty query too), or null when the caret left it. */
@@ -59,12 +59,12 @@ function compute(bridge: NotionBridge, dismissed: number | null, pin: Pin | null
   const list = compact ? searchEmoji(hit.query) : groups.flatMap(group => group.items);
   if (!list.length) return null;
   try {
-    const height = compact ? 104 : 356, vp = viewport();
+    const height = compact ? 104 : 356, vp = viewport(bridge.overlay());
     if (pinned) return { ...hit, compact, groups, list, at: emojiPickerPlacement(pin!.caret, vp, height), pinned };
     const colon = view.coordsAtPos(hit.from, 1), caret = view.coordsAtPos(hit.to, -1);
     let top = caret.bottom + 12;
     if (top + height > vp.height - 8 && caret.top - 12 - height >= 8) top = caret.top - 12 - height;
-    const left = Math.max(8, Math.min(colon.left - 6.5, vp.width - 408 - 8));
+    const left = Math.max((vp.left ?? 0) + 8, Math.min(colon.left - 6.5, vp.width - 408 - 8));
     return { ...hit, compact, groups, list, at: { left, top }, pinned };
   } catch { return null; }
 }

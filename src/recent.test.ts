@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { readRecentFiles, rememberRecentFile, RECENT_FILES_KEY } from './recent';
+import { forgetRecentFile, readRecentFiles, rememberRecentFile, RECENT_FILES_KEY } from './recent';
 
 beforeEach(() => localStorage.clear());
 describe('recent document persistence', () => {
@@ -26,5 +26,15 @@ describe('recent document persistence', () => {
   it('does not block opening a document if preferences cannot be saved', () => {
     const spy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('quota'); });
     try { expect(() => rememberRecentFile({ path:'/first.md',name:'first.md' })).not.toThrow(); } finally { spy.mockRestore(); }
+  });
+  it('forgets one entry from the list and storage without touching the others', () => {
+    rememberRecentFile({ path:'/first.md',name:'first.md' });
+    rememberRecentFile({ path:'/second.md',name:'second.md' });
+    rememberRecentFile({ path:'/third.md',name:'third.md' });
+    expect(forgetRecentFile('/second.md').map(file => file.path)).toEqual(['/third.md','/first.md']);
+    expect(readRecentFiles().map(file => file.path)).toEqual(['/third.md','/first.md']);
+    expect(forgetRecentFile('/missing.md').map(file => file.path)).toEqual(['/third.md','/first.md']);
+    const spy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('quota'); });
+    try { expect(forgetRecentFile('/first.md').map(file => file.path)).toEqual(['/third.md']); } finally { spy.mockRestore(); }
   });
 });

@@ -2,7 +2,7 @@
 // REA 부록7 §3-2 (record shape), §3-3 CPDST1~3 (Notion keeps callouts, colors, toggles, quotes from it).
 import type { Mark, Node as PMNode, Schema } from '@milkdown/kit/prose/model';
 import { dateFromNotion, dateSource, pageMentionSource, pageUuid } from '../markdown/mention';
-import { bulletFormat, canHaveChildren, createBlock, normalizeColor, notionSchema } from '../schema';
+import { bulletFormat, canHaveChildren, createBlock, normalizeColor, notionSchema, type TableCol } from '../schema';
 import { notionLanguage } from './notionJson';
 
 type Value = { id?: string; type?: string; alive?: boolean; properties?: Record<string, unknown>; format?: Record<string, unknown>; content?: unknown };
@@ -184,10 +184,22 @@ class Reader {
     let columns = Array.isArray(format.table_block_column_order) ? format.table_block_column_order.filter((id): id is string => typeof id === 'string') : [];
     if (!columns.length) columns = [...new Set(rows.flatMap(row => Object.keys(row.properties ?? {})))];
     if (!columns.length) columns = [''];
-    const rowNodes = rows.map(row => schema.nodes.table_row.create(null, columns.map(column =>
+    const rowNodes = rows.map(row => schema.nodes.table_row.create({ color: normalizeColor(text(row.format?.block_color)) }, columns.map(column =>
       schema.nodes.table_cell.create(null, inlineFromRichText(row.properties?.[column], schema, this.titles)))));
-    const attrs = { color, headerRow: format.table_block_column_header === true, headerColumn: format.table_block_row_header === true };
+    const attrs = { color, headerRow: format.table_block_column_header === true, headerColumn: format.table_block_row_header === true, cols: this.tableCols(format, columns) };
     return [createBlock(schema.nodes.table.create(attrs, rowNodes))];
+  }
+
+  /** format.table_block_column_format { [columnId]: { width, color } } → cols; null when no column has either. (inference, notionJson.ts) */
+  tableCols(format: Record<string, unknown>, columns: string[]): TableCol[] | null {
+    const byId = format.table_block_column_format;
+    if (!byId || typeof byId !== 'object') return null;
+    const cols = columns.map(column => {
+      const entry = (byId as Record<string, { width?: unknown; color?: unknown } | undefined>)[column];
+      const width = Number(entry?.width);
+      return { width: entry?.width != null && width > 0 ? width : null, color: normalizeColor(text(entry?.color)) };
+    });
+    return cols.some(col => col.width != null || col.color != null) ? cols : null;
   }
 }
 

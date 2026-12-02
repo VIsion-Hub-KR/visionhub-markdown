@@ -13,6 +13,7 @@ import { toggleBold, toggleInlineCode, toggleItalic, toggleStrike, toggleUnderli
 import { moveBlockDown, moveBlockUp } from './commands/move';
 import { BlockSelection, extendBlockSelection, moveBlockSelection, NoCaretSelection, selectAll, selectAllKey, selectAllState, selectBlock } from './commands/selection';
 import { softBreak, splitBlock } from './commands/split';
+import { cellArrow } from './commands/table';
 import { turnIntoForShortcut } from './commands/turnInto';
 import { notionSchema } from './schema';
 
@@ -45,8 +46,8 @@ export function notionKeymap(schema: Schema = notionSchema, hooks: NotionKeymapH
     'Mod-a': selectAll,
     'Shift-ArrowUp': extendBlockSelection(-1),
     'Shift-ArrowDown': extendBlockSelection(1),
-    ArrowUp: moveBlockSelection(-1),
-    ArrowDown: moveBlockSelection(1),
+    ArrowUp: chainCommands(moveBlockSelection(-1), cellArrow(-1)),
+    ArrowDown: chainCommands(moveBlockSelection(1), cellArrow(1)),
     'Mod-d': duplicateBlocks,
     'Mod-Shift-ArrowUp': moveBlockUp,
     'Mod-Shift-ArrowDown': moveBlockDown,

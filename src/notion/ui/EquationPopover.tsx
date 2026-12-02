@@ -22,7 +22,7 @@ export function EquationPopover({ bridge, request, onClose }: { bridge: NotionBr
   const card = useRef<HTMLDivElement>(null);
   const done = useRef(false);
   const anchor = view.nodeDOM(pos) as HTMLElement | null;
-  const [at] = useState(() => (anchor ? leftBelow(boxOf(anchor), 9, { width: 400, height: 41 }, viewport()) : null));
+  const [at] = useState(() => (anchor ? leftBelow(boxOf(anchor), 9, { width: 400, height: 41 }, viewport(bridge.overlay())) : null));
 
   useEffect(() => {
     anchor?.setAttribute('data-editing', '');

@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ChangeEvent } from 'react';
-import { Braces, Check, CopyPlus, FilePlus2, FileText, FolderOpen, List, Moon, MoreHorizontal, PencilLine, RefreshCw, Save, Sun, X } from 'lucide-react';
+import { Braces, Check, CopyPlus, FilePlus2, FileText, FolderOpen, List, Moon, MoreHorizontal, PanelLeft, PencilLine, RefreshCw, Save, Search, Sun, X } from 'lucide-react';
 import { listen } from '@tauri-apps/api/event';
 import { FindBar } from './components/FindBar';
 import { applyUserEdit, editorText, resolveDocumentLink, richEditLimitations } from './markdown/document';
@@ -8,7 +8,7 @@ import { EXAMPLE_MARKDOWN } from './fixtures/example';
 import { confirmClose, isNative, onCloseRequested, onOpenPaths, openPath, pickAndOpen, saveDocument, saveDocumentAs, takePendingPaths, type NativeDocument } from './native';
 import * as native from './native';
 import type { SharedSnapshot } from './shared';
-import { readRecentFiles, rememberRecentFile, RECENT_FILES_KEY } from './recent';
+import { forgetRecentFile, readRecentFiles, rememberRecentFile, RECENT_FILES_KEY } from './recent';
 
 type Mode = 'read' | 'edit' | 'source';
 type ZoomAction = 'zoom-in' | 'zoom-out' | 'zoom-reset';
@@ -22,6 +22,14 @@ const ignoreReadChange = () => {};
 
 function preference<T extends string>(key: string, fallback: T): T {
   try { return (localStorage.getItem(key) as T) ?? fallback; } catch { return fallback; }
+}
+// Page title shown above the document like a Notion page title; display only, never saved into the file.
+function pageTitle(name: string): string {
+  return name.replace(/\.(md|markdown)$/i, '') || name;
+}
+// Last two parent folders, e.g. /Users/me/Documents/영상/a.md → Documents/영상.
+function folderLabel(path: string): string {
+  return path.split('/').slice(0, -1).filter(Boolean).slice(-2).join('/') || '/';
 }
 function errorMessage(error: unknown): string {
   if (typeof error === 'object' && error && 'message' in error) return String(error.message);
@@ -41,6 +49,9 @@ export default function App() {
   const [theme, setTheme] = useState<Theme>(() => preference('markdown:theme', 'system'));
   const [systemDark, setSystemDark] = useState(() => window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false);
   const [outlineOpen, setOutlineOpen] = useState(false);
+  const [sidebarOpen, setSidebarOpen] = useState(() => preference<'open' | 'closed'>('markdown:sidebar', 'open') !== 'closed');
+  const [missingPaths, setMissingPaths] = useState<ReadonlySet<string>>(() => new Set());
+  const [focusCount, setFocusCount] = useState(0);
   const [findOpen, setFindOpen] = useState(false);
   const [headings, setHeadings] = useState<DocumentHeading[]>([]);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -70,7 +81,7 @@ export default function App() {
   const firstDuplicate = useRef(false);
   const requestedMode = useRef<Mode>('edit');
   const requestTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const actionRef = useRef<{ open: () => Promise<void>; save: (as?: boolean) => Promise<boolean>; new: () => Promise<void>; openPaths: (paths: string[]) => Promise<void>; close: (quitting?: boolean) => Promise<void>; toggleEditing: () => Promise<void>; reload: () => Promise<void>; duplicate: () => Promise<void>; yieldEditor: () => Promise<void>; find: () => void; zoom: (action: ZoomAction) => void } | null>(null);
+  const actionRef = useRef<{ open: () => Promise<void>; save: (as?: boolean) => Promise<boolean>; new: () => Promise<void>; openPaths: (paths: string[]) => Promise<void>; close: (quitting?: boolean) => Promise<void>; toggleEditing: () => Promise<void>; reload: () => Promise<void>; duplicate: () => Promise<void>; yieldEditor: () => Promise<void>; find: () => void; sidebar: () => void; zoom: (action: ZoomAction) => void } | null>(null);
   current.current = session;
   const dirty = session !== null && session.draft !== session.original;
   const dark = theme === 'dark' || (theme === 'system' && systemDark);
@@ -421,7 +432,8 @@ export default function App() {
     const field = document.querySelector<HTMLInputElement>('[aria-label="문서에서 찾기"]');
     field?.focus({ preventScroll: true }); field?.select();
   };
-  actionRef.current = { zoom, find, open, save, new: newDocument, openPaths, close, toggleEditing, reload, duplicate, yieldEditor };
+  const toggleSidebar = () => { if (current.current) setSidebarOpen(value => !value); };
+  actionRef.current = { zoom, find, sidebar: toggleSidebar, open, save, new: newDocument, openPaths, close, toggleEditing, reload, duplicate, yieldEditor };
 
   useEffect(() => { if (!busy && !guardOpen && !conflictPath && yieldRequested.current) void actionRef.current?.yieldEditor(); }, [busy, guardOpen, conflictPath]);
 
@@ -440,6 +452,23 @@ export default function App() {
     window.addEventListener('storage', changed);
     return () => window.removeEventListener('storage', changed);
   }, []);
+
+  const sidebarVisible = sidebarOpen && session !== null;
+  useEffect(() => {
+    try { localStorage.setItem('markdown:sidebar', sidebarOpen ? 'open' : 'closed'); } catch { /* Preference is optional. */ }
+  }, [sidebarOpen]);
+  useEffect(() => {
+    let stop: (() => void) | undefined, disposed = false;
+    void native.onWindowFocus(() => setFocusCount(value => value + 1)).then(unlisten => { if (disposed) unlisten(); else stop = unlisten; }).catch(() => {});
+    return () => { disposed = true; stop?.(); };
+  }, []);
+  useEffect(() => {
+    if (!sidebarVisible) return;
+    let stale = false;
+    const paths = recentFiles.map(file => file.path);
+    void native.existingPaths(paths).then(found => { if (!stale) setMissingPaths(new Set(paths.filter((_, index) => found[index] === false))); }).catch(() => {});
+    return () => { stale = true; };
+  }, [sidebarVisible, recentFiles, focusCount]);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -482,6 +511,7 @@ export default function App() {
             else if (event.payload === 'reload') void actions?.reload();
             else if (event.payload === 'duplicate') void actions?.duplicate();
             else if (event.payload === 'find') actions?.find();
+            else if (event.payload === 'sidebar') actions?.sidebar();
             else if (event.payload === 'zoom-in' || event.payload === 'zoom-out' || event.payload === 'zoom-reset') actions?.zoom(event.payload);
           }, { target: native.windowLabel() });
           if (disposed) { stopMenu(); return; } unlisten.push(stopMenu);
@@ -516,6 +546,12 @@ export default function App() {
       if (commandFind) {
         event.preventDefault(); event.stopImmediatePropagation();
         if (!event.repeat && !event.isComposing && !compositionActive.current) actionRef.current?.find();
+        return;
+      }
+      const commandSidebar = event.code === 'Backslash' && event.metaKey !== event.ctrlKey && !event.shiftKey && !event.altKey;
+      if (commandSidebar) {
+        event.preventDefault(); event.stopImmediatePropagation();
+        if (!event.repeat && !event.isComposing && !compositionActive.current) actionRef.current?.sidebar();
         return;
       }
       const commandEnter = event.key === 'Enter' && event.metaKey !== event.ctrlKey && !event.shiftKey && !event.altKey;
@@ -598,12 +634,13 @@ export default function App() {
     <div className="app-content" inert={guardOpen || !!conflictPath}>
     <header className="toolbar">
       <div className="toolbar-start">
-        <div className="app-mark" title="마크다운"><FileText size={20} strokeWidth={1.6} /></div>
-        <button className="button quiet open-button" onClick={() => void open()} disabled={busy}><FolderOpen size={17} /><span>파일 열기</span></button>
-        {session && <span className="toolbar-divider" />}
-        {session && <div className="file-title" title={session.document?.path ?? session.name}><span>{session.name}</span>{dirty && <span className="dirty-dot" aria-label="저장하지 않은 변경 사항" />}</div>}
+        {session && <button className={`icon-button sidebar-toggle ${sidebarOpen ? 'active' : ''}`} aria-label="사이드바 열기 또는 닫기" title={'사이드바 (⌘\\)'} aria-pressed={sidebarOpen} onClick={toggleSidebar}><PanelLeft size={18} /></button>}
+        <button className="button quiet new-button" title="새로 만들기 (⌘N)" onClick={() => void newDocument()} disabled={busy}><FilePlus2 size={17} /><span>새로 만들기</span></button>
+        <button className="button quiet open-button" title="열기 (⌘O)" onClick={() => void open()} disabled={busy}><FolderOpen size={17} /><span>열기</span></button>
+        {session && <button className="button quiet save-button" title="저장하기 (⌘S)" onClick={() => void save()} disabled={busy}><Save size={17} /><span>저장하기</span>{dirty && <span className="dirty-dot" aria-label="저장하지 않은 변경 사항" />}</button>}
       </div>
       <div className="toolbar-end">
+        {session && <button className="icon-button" aria-label="찾기" title="찾기 (⌘F)" onClick={find}><Search size={18} /></button>}
         {session && <button className="icon-button" aria-label="같은 문서 새 창" title="같은 문서 새 창" disabled={busy || !isNative()} onClick={() => void duplicate()}><CopyPlus size={18} /></button>}
         {session && <button className="icon-button" aria-label="새로고침" title="새로고침 (⌘R)" aria-keyshortcuts="Meta+R" disabled={busy || !session.document || !!(sharedInfo?.editor && sharedInfo.editor !== self.current)} onClick={() => void reload()}><RefreshCw size={18} /></button>}
         {session && <button className={`icon-button outline-toggle ${outlineOpen ? 'active' : ''}`} title="목차" aria-label="목차 열기 또는 닫기" aria-pressed={outlineOpen} onClick={() => setOutlineOpen(value => !value)}><List size={19} /></button>}
@@ -612,7 +649,6 @@ export default function App() {
         <div className="settings-anchor">
           <button className="icon-button" aria-label="더 보기" title="더 보기" aria-expanded={settingsOpen} onClick={() => setSettingsOpen(value => !value)}><MoreHorizontal size={21} /></button>
           {settingsOpen && <><button className="menu-backdrop" aria-label="메뉴 닫기" onClick={() => setSettingsOpen(false)} /><div className="settings-menu">
-            <button onClick={() => { setSettingsOpen(false); void newDocument(); }}><FilePlus2 size={16} />새 문서<span className="shortcut">⌘N</span></button>
             <button disabled={!session || busy} onClick={() => { setSettingsOpen(false); void save(true); }}><Save size={16} />다른 이름으로 저장<span className="shortcut">⇧⌘S</span></button>
             <div className="menu-rule" />
             <button disabled={!session || busy} onClick={() => { setSettingsOpen(false); void requestEditing('source').catch(showError); }}><Braces size={16} />고급: Markdown 원문 편집</button>
@@ -625,10 +661,14 @@ export default function App() {
     {notice && <div className={`notice ${notice.kind}`} role={notice.kind === 'error' ? 'alert' : 'status'}><span>{notice.message}</span><button className="icon-button" aria-label="안내 닫기" onClick={() => setNotice(null)}><X size={16} /></button></div>}
 
     {!session ? <main className="empty-state with-recent"><div className="empty-file"><FileText size={43} strokeWidth={1.15} /><span>md</span></div><h1>마크다운 파일을 열어 주세요</h1><p>내 컴퓨터의 문서를 편안하게 읽고 편집합니다.</p><button className="button primary" onClick={() => void open()}><FolderOpen size={18} />파일 열기<span className="keycap">⌘O</span></button><div className="empty-links"><button onClick={() => void newDocument()}>새 문서</button><span>·</span><button onClick={() => installDocument(null, EXAMPLE_MARKDOWN, '마크다운 예시.md', 'example')}>예시 문서 둘러보기</button></div><section className="recent-files" aria-label="최근 파일"><h2>최근 파일</h2>{recentFiles.length === 0 && <p className="recent-empty">최근에 연 파일이 없습니다.<br />파일을 열면 여기에 최대 10개를 표시합니다.</p>}{recentFiles.map(file => <button key={file.path} className="recent-file" title={file.path} disabled={busy} onClick={() => void openPaths([file.path])}><FileText size={18} /><span><strong>{file.name}</strong><small>{file.path.slice(0, file.path.lastIndexOf('/')) || '/'}</small></span></button>)}</section><small className="empty-hint">.md 또는 .markdown 파일을 이 창으로 끌어올 수도 있습니다.</small></main> : <div className="workspace">
+      {sidebarOpen && <aside className="recent-sidebar" aria-label="최근 연 파일"><div className="recent-sidebar-label"><span>최근 연 파일</span><span>최대 10개</span></div>{recentFiles.length === 0 && <p className="recent-sidebar-empty">최근에 연 파일이 없습니다.</p>}{recentFiles.map(file => {
+        const isCurrent = file.path === session.document?.path, missing = !isCurrent && missingPaths.has(file.path);
+        return <div key={file.path} className={`recent-row ${isCurrent ? 'current' : ''} ${missing ? 'missing' : ''}`}><button className="recent-open" title={missing ? '파일을 찾을 수 없습니다. 옮겼거나 지웠을 수 있습니다.' : file.path} aria-current={isCurrent ? 'true' : undefined} disabled={missing} onClick={() => { if (!isCurrent) void openPaths([file.path]); }}><FileText size={16} /><span><span className="recent-name">{file.name}</span><small>{missing ? '파일을 찾을 수 없음' : folderLabel(file.path)}</small></span></button>{!isCurrent && <button className="icon-button recent-forget" aria-label={`${file.name} 목록에서 빼기`} title="목록에서 빼기" onClick={() => setRecentFiles(forgetRecentFile(file.path))}><X size={14} /></button>}</div>;
+      })}</aside>}
       {outlineOpen && <aside className="outline" aria-label="문서 목차"><div className="outline-label">목차<button className="icon-button" aria-label="목차 닫기" onClick={() => setOutlineOpen(false)}><X size={14} /></button></div>{mode === 'read' && headings.length ? <nav>{headings.map(heading => <button key={heading.id} style={{ paddingLeft: `${12 + Math.max(heading.level - 1, 0) * 12}px` }} onClick={() => document.getElementById(heading.id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>{heading.text}</button>)}</nav> : <p className="outline-empty">{mode !== 'read' ? '읽기 모드에서 목차를 볼 수 있습니다.' : '제목을 추가하면 목차가 표시됩니다.'}</p>}</aside>}
       <main className={`document-scroll ${outlineOpen ? 'with-outline' : ''}`} id="document-scroll" onBeforeInputCapture={event => { if (handingOff.current) { event.preventDefault(); event.stopPropagation(); } }}>
-        {mode === 'read' && <article className="notion-page" aria-label="마크다운 읽기 화면"><Suspense fallback={<div className="document-body editor-loading" role="status">문서를 여는 중…</div>}><NotionEditor key={`${session.key}-read`} source={session.draft} editable={false} theme={dark ? 'dark' : 'light'} documentPath={session.document?.path} onHeadings={setHeadings} onReady={restoreDocumentScroll} onLink={href => void followLink(href)} onChange={ignoreReadChange} onError={showError} /></Suspense></article>}
-        {mode === 'edit' && <div className="notion-page"><Suspense fallback={<div className="document-body editor-loading" role="status">편집기를 여는 중…</div>}><NotionEditor key={`${session.key}-edit`} source={session.draft} theme={dark ? 'dark' : 'light'} documentPath={session.document?.path} onChange={updateContent} onSnapshotReady={onEditorSnapshotReady} onError={message => { collectEditorChanges(); setMode('read'); showError(message); }} /></Suspense></div>}
+        {mode === 'read' && <article className="notion-page" aria-label="마크다운 읽기 화면"><Suspense fallback={<div className="document-body editor-loading" role="status">문서를 여는 중…</div>}><NotionEditor key={`${session.key}-read`} title={pageTitle(session.name)} source={session.draft} editable={false} theme={dark ? 'dark' : 'light'} documentPath={session.document?.path} onHeadings={setHeadings} onReady={restoreDocumentScroll} onLink={href => void followLink(href)} onChange={ignoreReadChange} onError={showError} /></Suspense></article>}
+        {mode === 'edit' && <div className="notion-page"><Suspense fallback={<div className="document-body editor-loading" role="status">편집기를 여는 중…</div>}><NotionEditor key={`${session.key}-edit`} title={pageTitle(session.name)} source={session.draft} theme={dark ? 'dark' : 'light'} documentPath={session.document?.path} onChange={updateContent} onSnapshotReady={onEditorSnapshotReady} onError={message => { collectEditorChanges(); setMode('read'); showError(message); }} /></Suspense></div>}
         {mode === 'source' && <div className="source-wrapper"><div className="source-label"><Braces size={15} />Markdown 원문<span>문법과 확장 블록을 그대로 편집합니다.</span></div><textarea key={`${session.key}-source`} aria-label="마크다운 원문 편집" className="source-editor" spellCheck={false} value={editorText(session.draft)} placeholder="# 새로운 문서" onChange={event => updateContent(event.target.value)} /></div>}
       </main>
     </div>}

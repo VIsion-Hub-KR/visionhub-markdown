@@ -19,6 +19,7 @@ vi.mock('./native', () => ({
   resolveLocalImage: mock.resolveLocalImage, pickAndOpen: vi.fn(), openExternal: mock.openExternal,
   setWindowTheme: async () => {}, setPageZoom: async () => {}, windowLabel: () => 'main',
   sharedSnapshot: async () => null, onSharedDocument: async () => () => {}, sharedDetach: async () => {},
+  existingPaths: async (paths: string[]) => paths.map(() => true), onWindowFocus: async () => () => {},
 }));
 
 // BOM, CRLF, extra blank lines and trailing spaces: the editor's own serialization would not give these bytes back.

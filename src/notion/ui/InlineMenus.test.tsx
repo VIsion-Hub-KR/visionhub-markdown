@@ -130,6 +130,16 @@ describe('color menu (부록6C §2-4)', () => {
 });
 
 describe('callout icon picker (추가측정 §3-8 H-10~H-12, §3-11 D-7)', () => {
+  it('stays inside the scroll area that clips the overlay: the recent-file sidebar covers x < 248 (2026-12-02 캡처)', async () => {
+    const area = { left: 248, top: 68, right: 1100, bottom: 768, width: 852, height: 700 } as DOMRect;
+    host.style.overflowX = 'auto';
+    Object.defineProperty(host, 'clientWidth', { configurable: true, value: 852 });
+    host.getBoundingClientRect = () => area;
+    await mount('<callout icon="💡">\n안\n</callout>');
+    $('.nb-overlay')!.getBoundingClientRect = () => area;
+    await click($('.nb-callout-icon'));
+    expect($('.nb-icon-picker')!.style.left).toBe('8px'); // window x 256 = area left 248 + 8
+  });
   it('picking an emoji sets the icon and the default for new callouts; 랜덤 keeps the picker open; 제거 leaves ""', async () => {
     await mount('<callout icon="💡">\n안\n</callout>');
     await click($('.nb-callout-icon'));

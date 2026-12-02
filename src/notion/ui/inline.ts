@@ -249,12 +249,14 @@ export function emojiQuery(state: EditorState): { from: number; to: number; quer
 
 export type Box = { left: number; top: number; right: number; bottom: number };
 export type Size = { width: number; height: number };
+/** Room for floating cards: the window, with x narrowed to the visible editor area (`left` … `width`). See `viewport()`. */
+export type Viewport = Size & { left?: number };
 export type Point = { left: number; top: number };
 const MARGIN = 8;
 
-/** Keep a card inside the viewport horizontally. */
-export function clampX(left: number, width: number, viewportWidth: number): number {
-  return Math.max(MARGIN, Math.min(left, viewportWidth - width - MARGIN));
+/** Keep a card inside the viewport horizontally (`viewportLeft` = left edge of the visible editor area). */
+export function clampX(left: number, width: number, viewportWidth: number, viewportLeft = 0): number {
+  return Math.max(viewportLeft + MARGIN, Math.min(left, viewportWidth - width - MARGIN));
 }
 
 /**
@@ -262,19 +264,19 @@ export function clampX(left: number, width: number, viewportWidth: number): numb
  * not the pointer). Several blocks: outer box at column right + 6 and first line top − 14, card +16 inside (부록6C §2-1).
  * No room below → above the selection (추론).
  */
-export function toolbarPlacement(end: Box, selectionTop: number, multi: { columnRight: number; firstTop: number } | null, size: Size, viewport: Size): Point {
-  if (multi) return { left: clampX(multi.columnRight + 6 + 16, size.width, viewport.width), top: multi.firstTop - 14 + 16 };
+export function toolbarPlacement(end: Box, selectionTop: number, multi: { columnRight: number; firstTop: number } | null, size: Size, viewport: Viewport): Point {
+  if (multi) return { left: clampX(multi.columnRight + 6 + 16, size.width, viewport.width, viewport.left), top: multi.firstTop - 14 + 16 };
   let top = end.bottom + 16;
   if (top + size.height > viewport.height - MARGIN && selectionTop - 16 - size.height >= MARGIN) top = selectionTop - 16 - size.height;
-  return { left: clampX(end.right + 16, size.width, viewport.width), top };
+  return { left: clampX(end.right + 16, size.width, viewport.width, viewport.left), top };
 }
 
 /** Card centered under a box: ⌘K link popover (+8), link edit (+8.5), icon picker (+4). 부록6C §2-6, H-10 */
-export function centeredBelow(box: Box, gap: number, size: Size, viewport: Size): Point {
-  return { left: clampX((box.left + box.right) / 2 - size.width / 2, size.width, viewport.width), top: box.bottom + gap };
+export function centeredBelow(box: Box, gap: number, size: Size, viewport: Viewport): Point {
+  return { left: clampX((box.left + box.right) / 2 - size.width / 2, size.width, viewport.width, viewport.left), top: box.bottom + gap };
 }
 
 /** Card left-aligned under a box: toolbar link button (+4.5), color menu (+4), equation editor (+9). 부록6C §2-4·§2-6·§2-8 */
-export function leftBelow(box: Box, gap: number, size: Size, viewport: Size): Point {
-  return { left: clampX(box.left, size.width, viewport.width), top: box.bottom + gap };
+export function leftBelow(box: Box, gap: number, size: Size, viewport: Viewport): Point {
+  return { left: clampX(box.left, size.width, viewport.width, viewport.left), top: box.bottom + gap };
 }

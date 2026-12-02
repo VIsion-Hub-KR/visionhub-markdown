@@ -54,7 +54,7 @@ export function LinkPopover({ bridge, request, onClose }: { bridge: NotionBridge
   const urlInput = useRef<HTMLInputElement>(null);
   const titleInput = useRef<HTMLInputElement>(null);
   const size = { width: 330, height: editing ? 189 : 103 };
-  const [at] = useState(() => (request.align === 'center' ? centeredBelow : leftBelow)(request.anchor, request.gap, size, viewport()));
+  const [at] = useState(() => (request.align === 'center' ? centeredBelow : leftBelow)(request.anchor, request.gap, size, viewport(bridge.overlay())));
   const searching = !editing || href !== savedHref; // edit mode: typing a new URL swaps the title field for the result item
   usePendingHighlight(view, range.from, range.to);
 

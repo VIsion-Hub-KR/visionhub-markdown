@@ -11,7 +11,7 @@ vi.mock('@tauri-apps/api/event', () => ({ listen: async (event: string, handler:
   const item = { event, handler, target: options?.target }; bus.handlers.push(item);
   return () => { bus.handlers = bus.handlers.filter(value => value !== item); };
 } }));
-import { onCloseRequested, onOpenPaths, onSharedDocument, setPageZoom } from './native';
+import { existingPaths, onCloseRequested, onOpenPaths, onSharedDocument, setPageZoom } from './native';
 
 // Tauri 2.11.6 delivers targeted emits to every Any listener. Explicit targets
 // are required; the caller's webview does not scope listen() automatically.
@@ -46,4 +46,13 @@ it('sets zoom on the current webview, including a linked window', async () => {
   bus.label = 'linked-7';
   await setPageZoom(1.4);
   expect(bus.invoke).toHaveBeenCalledExactlyOnceWith('plugin:webview|set_webview_zoom', {label:'linked-7',value:1.4}, undefined);
+});
+
+it('checks recent paths through the native command and treats every path as present in the browser', async () => {
+  bus.invoke.mockResolvedValue([true, false]);
+  await expect(existingPaths(['/a.md', '/b.md'])).resolves.toEqual([true, false]);
+  expect(bus.invoke).toHaveBeenCalledExactlyOnceWith('existing_paths', { paths: ['/a.md', '/b.md'] });
+  delete (window as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__;
+  await expect(existingPaths(['/a.md', '/b.md'])).resolves.toEqual([true, true]);
+  expect(bus.invoke).toHaveBeenCalledOnce();
 });

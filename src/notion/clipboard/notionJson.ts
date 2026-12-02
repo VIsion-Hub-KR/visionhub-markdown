@@ -198,10 +198,23 @@ function addBlock(item: BlockItem, map: BlockMap, newId: () => string): string {
       format.table_block_column_order = columns;
       format.table_block_column_header = !!attrs.headerRow;
       format.table_block_row_header = !!attrs.headerColumn;
+      // Column widths/colors → table_block_column_format { [columnId]: { width, color } }, row color → the row's
+      // block_color. Inference: public notion-types layout, not measured in the REA (부록6D D1-09, D1-17 are Markdown).
+      const columnFormat: Record<string, { width?: number; color?: string }> = {};
+      (Array.isArray(attrs.cols) ? attrs.cols : []).forEach((col: { width?: number | null; color?: string | null } | null, index: number) => {
+        if (!columns[index]) return;
+        const entry: { width?: number; color?: string } = {};
+        if (col?.width != null) entry.width = Number(col.width);
+        if (col?.color) entry.color = notionColor(String(col.color));
+        if (Object.keys(entry).length) columnFormat[columns[index]] = entry;
+      });
+      if (Object.keys(columnFormat).length) format.table_block_column_format = columnFormat;
       content = rows.map(row => {
         const id = newId(), cells: Record<string, RichText> = {};
         (row.content ?? []).forEach((cell, index) => { const text = richText(cell.content); if (text.length) cells[columns[index]] = text; });
-        map[id] = { value: { id, type: 'table_row', version: 1, alive: true, properties: cells } };
+        const rowValue: NotionValue = { id, type: 'table_row', version: 1, alive: true, properties: cells };
+        if (row.attrs?.color) rowValue.format = { block_color: notionColor(String(row.attrs.color)) };
+        map[id] = { value: rowValue };
         return id;
       });
       title = [];

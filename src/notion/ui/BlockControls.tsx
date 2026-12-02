@@ -7,13 +7,15 @@ import { contentOf } from '../schema';
 import { BlockHandle } from './BlockHandle';
 import { BlockMenu, menuTargets, registerBlockMenu, type BlockMenuRequest, type MenuAnchor, type MenuEnv } from './BlockMenu';
 import { BlockSelectionLayer } from './BlockSelectionLayer';
+import { TableControls } from './TableControls';
 import { startBlockDrag } from './drag/controller';
 import { toBox, type Box } from './drag/geometry';
 import { openSlashMenuAt } from './slash/plugin';
 
 export { openBlockMenu } from './BlockMenu'; // NotionHooks.openBlockMenu (⌘/ via keymap.ts, code toolbar ⋯)
 
-// Block-level UI in `.nb-overlay`: selection covers, the + / ⋮⋮ handle, the block menu and drag & drop.
+// Block-level UI in `.nb-overlay`: selection covers, the + / ⋮⋮ handle, the table controls (pills, + bars, row/column
+// menu and drag, TableControls.tsx), the block menu and drag & drop.
 // Mounted once by NotionEditor; ⌘/ and the code toolbar ⋯ reach the menu through `openBlockMenu` (BlockMenu.tsx).
 
 /** Right click opens the block menu only on these (검수4 우클릭: other places get the browser menu). */
@@ -101,6 +103,7 @@ export function BlockControls({ bridge, onEditIcon }: {
   return <>
     <BlockSelectionLayer bridge={bridge} />
     <BlockHandle bridge={bridge} frozen={!!menu || dragging} onMenu={onMenu} onDragStart={onDragStart} onPlus={onPlus} />
+    <TableControls bridge={bridge} frozen={!!menu || dragging} />
     {menu && <BlockMenu bridge={bridge} request={menu} onClose={close} env={env} />}
   </>;
 }

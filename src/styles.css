@@ -71,20 +71,15 @@ button svg { flex-shrink: 0; }
 .toolbar { height: 68px; flex-shrink: 0; display: flex; align-items: center; justify-content: space-between; gap: 16px; border-bottom: 1px solid var(--line); padding: 0 22px; background: var(--page); user-select: none; }
 .toolbar-start, .toolbar-end { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .toolbar-end { flex-shrink: 0; }
-.app-mark { height: 28px; width: 27px; color: var(--secondary); display: grid; place-items: center; margin-right: 6px; }
 .button { border: 1px solid var(--line); border-radius: 7px; background: var(--surface); color: var(--text); height: 35px; padding: 0 12px; display: inline-flex; align-items: center; justify-content: center; gap: 7px; font-size: 13px; font-weight: 500; white-space: nowrap; transition: background .15s, border .15s; }
 .button:hover:not(:disabled), .icon-button:hover { background: var(--surface-hover); }
 .button.quiet { background: transparent; border-color: transparent; color: var(--secondary); }
 .button.primary { background: var(--accent); color: var(--page); border-color: var(--accent); }
 .button.primary:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); }
-.toolbar-divider { width: 1px; height: 18px; background: var(--line); margin: 0 3px; }
-.file-title { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 13px; color: var(--secondary); }
-.file-title > span:first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 310px; }
 .dirty-dot { width: 6px; height: 6px; border-radius: 50%; background: #c89350; flex-shrink: 0; }
 .edit-toggle.editing { color: var(--accent); background: var(--accent-soft); border-color: transparent; }
 .icon-button { border: 0; background: transparent; border-radius: 6px; width: 31px; height: 31px; color: var(--secondary); display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
 .icon-button.active { color: var(--accent); background: var(--accent-soft); }
-.save-button { margin-left: 3px; }
 .settings-anchor { position: relative; }
 .menu-backdrop { position: fixed; inset: 0; border: 0; background: transparent; z-index: 19; cursor: default; }
 .settings-menu { position: absolute; right: 0; top: 41px; width: 282px; padding: 8px; border: 1px solid var(--line); background: var(--surface); border-radius: 10px; box-shadow: var(--shadow); z-index: 20; font-size: 13px; }
@@ -142,8 +137,8 @@ button svg { flex-shrink: 0; }
 .conflict-actions { flex-wrap: wrap; }
 .editor-loading { color: var(--muted); font-size: 13px; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
-@media (max-width: 900px) { .toolbar { padding: 0 14px; gap: 6px; } .toolbar-start, .toolbar-end { gap: 5px; } .app-mark { display: none; } .file-title > span:first-child { max-width: 200px; } .open-button { padding: 0 6px; } .mode-switch button { padding: 0 8px; } .outline { width: 184px; } .document-body { padding: 50px 35px 100px; } }
-@media (max-width: 700px) { .toolbar { height: 61px; } .open-button span, .outline-toggle { display: none; } .file-title > span:first-child { max-width: 150px; } .mode-switch button svg { display: none; } .mode-switch button { padding: 0 9px; } .save-button { padding: 0 9px; } .save-button svg { display: none; } .toolbar-divider { display: none; } .document-body { font-size: 16px; padding: 40px 24px 100px; } .outline { width: 170px; } .source-wrapper { padding: 25px 20px 10px; } .source-label span { display: none; } .empty-state h1 { font-size: 22px; } }
+@media (max-width: 900px) { .toolbar { padding: 0 14px; gap: 6px; } .toolbar-start, .toolbar-end { gap: 5px; } .open-button, .new-button, .save-button { padding: 0 6px; } .recent-sidebar { width: 200px; } .mode-switch button { padding: 0 8px; } .outline { width: 184px; } .document-body { padding: 50px 35px 100px; } }
+@media (max-width: 700px) { .toolbar { height: 61px; } .open-button span, .new-button span, .save-button > span:not(.dirty-dot), .outline-toggle { display: none; } .mode-switch button svg { display: none; } .mode-switch button { padding: 0 9px; } .document-body { font-size: 16px; padding: 40px 24px 100px; } .outline { width: 170px; } .source-wrapper { padding: 25px 20px 10px; } .source-label span { display: none; } .empty-state h1 { font-size: 22px; } }
 
 /* Search highlights paint ranges without changing reader/editor DOM. */
 .find-bar { display: flex; align-items: center; justify-content: flex-end; gap: 5px; min-height: 48px; flex-shrink: 0; padding: 6px 22px; border-bottom: 1px solid var(--line); background: var(--surface); color: var(--secondary); }
@@ -169,3 +164,21 @@ button svg { flex-shrink: 0; }
 .recent-file small { margin-top: 3px; font-size: 10px; color: var(--muted); }
 
 .recent-empty { margin: 0; padding: 12px 10px; color: var(--secondary); font-size: 13px; line-height: 1.8; background: var(--surface-muted); border-radius: 7px; }
+
+/* Recent-file sidebar: left of the outline, values from the approved mockup. */
+.recent-sidebar { width: 248px; flex-shrink: 0; border-right: 1px solid var(--line); background: var(--surface-muted); padding: 16px 10px; overflow-y: auto; }
+.recent-sidebar-label { display: flex; justify-content: space-between; padding: 0 10px 8px; font-size: 11px; color: var(--muted); }
+.recent-sidebar-empty { margin: 0; padding: 4px 10px; font-size: 12px; line-height: 1.7; color: var(--muted); }
+.recent-row { position: relative; border-radius: 6px; }
+.recent-row:hover, .recent-row:focus-within { background: var(--surface-hover); }
+.recent-row.current { background: var(--accent-soft); }
+.recent-open { display: flex; align-items: flex-start; gap: 9px; width: 100%; padding: 7px 30px 7px 10px; border: 0; border-radius: 6px; background: transparent; color: var(--text); text-align: left; }
+.recent-open > svg { margin-top: 1px; color: var(--secondary); }
+.recent-open > span { min-width: 0; }
+.recent-name, .recent-open small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.recent-name { font-size: 13px; line-height: 1.35; }
+.recent-open small { margin-top: 2px; font-size: 11px; color: var(--muted); }
+.recent-row.missing .recent-open:disabled { opacity: 1; }
+.recent-row.missing .recent-name { color: var(--muted); text-decoration: line-through; }
+.recent-forget { position: absolute; top: 5px; right: 6px; width: 24px; height: 24px; color: var(--muted); opacity: 0; }
+.recent-row:hover .recent-forget, .recent-row:focus-within .recent-forget { opacity: 1; }

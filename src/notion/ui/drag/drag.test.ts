@@ -43,6 +43,16 @@ describe('menu placement (REA §3-2·§7, 검수3 B5·B9, V2 #5)', () => {
     expect(placed.top).toBeCloseTo(215, 0);
     expect(placed.placement).toBe('left');
   });
+  it('⋮⋮ click: the left edge is the visible editor area — right of the handle when the sidebar leaves no room (2026-12-02 재현)', () => {
+    const room = { width: 1100, height: 800, left: 248 };
+    const placed = besideHandle(box(467, 344, 18, 24), { width: 265, height: 504.4 }, room);
+    expect(placed.placement).toBe('right');
+    expect(placed.left).toBe(467 + 18 + 5);
+    expect(belowBlock(box(250, 100, 400, 30), { width: 265, height: 300 }, room).left).toBe(260);
+    expect(atPoint(250, 100, { width: 265, height: 300 }, room).left).toBe(260);
+    expect(rightOf(box(300, 100, 700, 28), { width: 265, height: 300 }, room).left).toBe(260);
+    expect(submenuBeside(box(300, 100, 600, 400), box(300, 200, 600, 28), { width: 265, height: 200 }, room).left).toBe(260);
+  });
   it('⋮⋮ click: kept 12px inside the window; right of the handle when the left side has no room (inference)', () => {
     expect(besideHandle(box(335, 20, 18, 24), { width: 265, height: 504.4 }, viewport).top).toBe(12);
     const narrow = besideHandle(box(100, 300, 18, 24), { width: 265, height: 300 }, { width: 800, height: 800 });

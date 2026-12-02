@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type RefObject } from 'react';
 import type { EditorView } from '@milkdown/kit/prose/view';
 import type { NotionBridge } from '../editor/bridge';
-import type { Box, Point, Size } from './inline';
+import type { Box, Point, Viewport } from './inline';
 
 // Small helpers shared by the toolbar, link popover, color menu, icon picker, equation editor and `:` menu.
 
@@ -9,7 +9,22 @@ export const isMac = typeof navigator !== 'undefined' && /Mac|iP(?:hone|[oa]d)/.
 /** ⌘ on macOS, Ctrl elsewhere (and in jsdom). */
 export const modKey = (event: KeyboardEvent | ReactKeyboardEvent) => (isMac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey);
 
-export const viewport = (): Size => ({ width: window.innerWidth, height: window.innerHeight });
+/**
+ * Window size, with x narrowed to the editor's visible area. `.nb-overlay` lives inside the app's scroll area, which cuts
+ * off anything past its left/right edge (recent-file sidebar, outline). `inside` = an element in `.nb-editor` (the overlay
+ * or the doc); the search starts at its parent. No clipping parent or no layout (jsdom) → the window.
+ */
+export function viewport(inside?: Element | null): Viewport {
+  const room = { width: window.innerWidth, height: window.innerHeight };
+  for (let el = inside?.parentElement; el && el !== document.body; el = el.parentElement) {
+    const overflow = getComputedStyle(el).overflowX;
+    if (!overflow || overflow === 'visible') continue;
+    if (el.clientWidth <= 0) break;
+    const left = el.getBoundingClientRect().left + el.clientLeft;
+    return { ...room, left: Math.max(0, left), width: Math.min(room.width, left + el.clientWidth) };
+  }
+  return room;
+}
 export const boxOf = (element: Element): Box => element.getBoundingClientRect();
 
 /** Viewport point → `left`/`top` style inside `.nb-overlay` (its children are absolutely positioned). */

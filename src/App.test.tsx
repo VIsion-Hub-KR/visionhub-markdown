@@ -16,6 +16,7 @@ const mock = vi.hoisted(() => ({
   sharedListener: undefined as undefined | ((snapshot: SharedSnapshot) => void),
   yieldListener: undefined as undefined | (() => void),
   sharedSnapshot: vi.fn(), duplicateWindow: vi.fn(), sharedUpdate: vi.fn(), sharedRequestEdit: vi.fn(), sharedYield: vi.fn(), sharedRelease: vi.fn(), sharedCommit: vi.fn(), sharedReplace: vi.fn(), sharedDiscard: vi.fn(), sharedDetach: vi.fn(), sharedCancelRequest: vi.fn(), cancelQuit: vi.fn(),
+  existingPaths: vi.fn(), focusListener: undefined as undefined | (() => void),
 }));
 vi.mock('@tauri-apps/api/event', () => ({ listen: async (name: string, callback: typeof mock.menuListener, options?: { target: string }) => { if (name === 'menu-action') { mock.menuListener = callback; mock.menuTarget = options?.target; } return () => {}; } }));
 // Reading uses the real Notion editor (editable=false). Editing is a stub that controls the editor snapshot;
@@ -39,6 +40,7 @@ vi.mock('./native', () => ({
   windowLabel: () => 'main', sharedSnapshot: mock.sharedSnapshot, duplicateWindow: mock.duplicateWindow,
   sharedUpdate: mock.sharedUpdate, sharedRequestEdit: mock.sharedRequestEdit, sharedYield: mock.sharedYield, sharedRelease: mock.sharedRelease, sharedCommit: mock.sharedCommit, sharedReplace: mock.sharedReplace, sharedDiscard: mock.sharedDiscard, sharedDetach: mock.sharedDetach, sharedCancelRequest: mock.sharedCancelRequest, cancelQuit: mock.cancelQuit,
   onSharedDocument: async (callback: typeof mock.sharedListener, yieldCallback: typeof mock.yieldListener) => { mock.sharedListener = callback; mock.yieldListener = yieldCallback; return () => {}; },
+  existingPaths: mock.existingPaths, onWindowFocus: async (callback: typeof mock.focusListener) => { mock.focusListener = callback; return () => {}; },
 }));
 
 let host: HTMLDivElement;
@@ -67,6 +69,7 @@ beforeEach(() => {
   mock.openPath.mockImplementation(async path => path === '/first.md' ? first : second);
   mock.confirmClose.mockResolvedValue(undefined);
   mock.saveDocumentAs.mockResolvedValue(null);
+  mock.existingPaths.mockImplementation(async (paths: string[]) => paths.map(() => true)); mock.focusListener = undefined;
   host = document.createElement('div'); document.body.append(host); root = createRoot(host);
   window.requestAnimationFrame = callback => { callback(0); return 0; };
   HTMLElement.prototype.scrollTo = vi.fn();
@@ -74,6 +77,30 @@ beforeEach(() => {
 afterEach(async () => { await act(async () => { root.unmount(); }); host.remove(); vi.unstubAllGlobals(); });
 
 describe('desktop document lifecycle', () => {
+  it('saves from the toolbar Save button next to Open, shows unsaved state on it and no file name in the toolbar', async () => {
+    await act(async () => { root.render(<App />); });
+    const toolbar = host.querySelector('.toolbar-start')!;
+    const buttons = Array.from(toolbar.querySelectorAll('button')).map(button => button.textContent);
+    expect(buttons.indexOf('저장하기')).toBe(buttons.indexOf('열기') + 1);
+    expect(toolbar.textContent).not.toContain('first.md');
+    expect(host.querySelector('.file-title')).toBeNull();
+    await act(async () => { host.querySelector<HTMLButtonElement>('[aria-label="문서 편집"]')!.click(); });
+    await act(async () => { host.querySelector<HTMLButtonElement>('[aria-label="테스트 문장 입력"]')!.click(); });
+    const save = host.querySelector<HTMLButtonElement>('.save-button')!;
+    expect(save.querySelector('[aria-label="저장하지 않은 변경 사항"]')).toBeTruthy();
+    mock.saveDocument.mockImplementation(async (doc: typeof first, content: string) => ({ ...doc, content, revision: 'saved' }));
+    await act(async () => { save.click(); });
+    expect(mock.saveDocument).toHaveBeenCalledTimes(1);
+    expect(mock.saveDocument.mock.calls[0][1]).toContain('새 문장');
+    expect(host.querySelector('[aria-label="저장하지 않은 변경 사항"]')).toBeNull();
+  });
+  it('passes the file name without its extension to the editor as the page title', async () => {
+    await act(async () => { root.render(<App />); });
+    const titles = host.querySelectorAll('article.notion-page .nb-editor > h1.nb-page-title');
+    expect(titles).toHaveLength(1);
+    expect(titles[0].textContent).toBe('first');
+  });
+
   it('zooms the current read/edit view and resets without changing the document', async () => {
     await act(async () => { root.render(<App />); });
     const article = host.querySelector('article');
@@ -631,8 +658,7 @@ describe('desktop document lifecycle', () => {
   });
   it('stays in edit mode when saving a new document is cancelled', async () => {
     await act(async () => { root.render(<App />); });
-    await act(async () => { host.querySelector<HTMLButtonElement>('[aria-label="더 보기"]')!.click(); });
-    await act(async () => { Array.from(host.querySelectorAll('button')).find(button => button.textContent?.startsWith('새 문서'))!.click(); });
+    await act(async () => { Array.from(host.querySelectorAll<HTMLButtonElement>('.toolbar-start button')).find(button => button.textContent === '새로 만들기')!.click(); });
     expect(host.querySelector('[aria-label="시각 편집 테스트"]')).toBeTruthy();
     await act(async () => { host.querySelector<HTMLButtonElement>('[aria-label="저장하고 읽기로 돌아가기"]')!.click(); });
     expect(mock.saveDocumentAs).toHaveBeenCalledOnce();
@@ -716,5 +742,211 @@ describe('desktop document lifecycle', () => {
     expect(document.documentElement.dataset.appearance).toBe('light');
     expect(host.querySelector('[aria-label="다크모드 켜기"]')).toBeTruthy();
     expect(localStorage.getItem('markdown:theme')).toBe('system');
+  });
+});
+
+describe('toolbar and recent-file sidebar', () => {
+  const toolbarButton = (text: string) => Array.from(host.querySelectorAll<HTMLButtonElement>('.toolbar-start button')).find(button => button.textContent === text);
+  const sidebar = () => host.querySelector<HTMLElement>('aside.recent-sidebar[aria-label="최근 연 파일"]');
+  const rows = () => Array.from(sidebar()?.querySelectorAll<HTMLElement>('.recent-row') ?? []);
+  const names = () => rows().map(row => row.querySelector('.recent-name')?.textContent);
+  const row = (name: string) => rows().find(item => item.querySelector('.recent-name')?.textContent === name)!;
+  const toggle = () => host.querySelector<HTMLButtonElement>('[aria-label="사이드바 열기 또는 닫기"]');
+  const stored = () => (JSON.parse(localStorage.getItem('markdown:recent-files')!) as { path: string }[]).map(file => file.path);
+  const press = async (options: KeyboardEventInit) => {
+    const event = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...options });
+    await act(async () => { window.dispatchEvent(event); });
+    return event;
+  };
+  const seed = () => localStorage.setItem('markdown:recent-files', JSON.stringify([{ path: '/Users/me/Documents/영상/second.md', name: 'second.md' }, { path: '/Users/me/Desktop/memo.md', name: 'memo.md' }]));
+  beforeEach(() => { mock.openPath.mockImplementation(async (path: string) => path === '/first.md' ? first : { ...second, path, name: path.split('/').pop()! }); });
+
+  it('lays out the toolbar: sidebar, New, Open, Save on the left; Find before the unchanged right-side buttons', async () => {
+    await act(async () => { root.render(<App />); });
+    const start = Array.from(host.querySelector('.toolbar-start')!.children);
+    expect(start.map(item => item.getAttribute('aria-label') ?? item.className)).toEqual(['사이드바 열기 또는 닫기', 'button quiet new-button', 'button quiet open-button', 'button quiet save-button']);
+    expect(host.querySelector('.app-mark')).toBeNull();
+    expect(toggle()!.title).toBe('사이드바 (⌘\\)');
+    expect(toolbarButton('새로 만들기')!.title).toBe('새로 만들기 (⌘N)');
+    expect(toolbarButton('열기')!.title).toBe('열기 (⌘O)');
+    expect(toolbarButton('저장하기')!.title).toBe('저장하기 (⌘S)');
+    expect(toolbarButton('파일 열기')).toBeUndefined();
+    const end = Array.from(host.querySelectorAll<HTMLButtonElement>('.toolbar-end > button'));
+    expect(end.map(button => button.getAttribute('aria-label'))).toEqual(['찾기', '같은 문서 새 창', '새로고침', '목차 열기 또는 닫기', '문서 편집', '다크모드 켜기']);
+    expect(end.slice(0, 4).map(button => button.title)).toEqual(['찾기 (⌘F)', '같은 문서 새 창', '새로고침 (⌘R)', '목차']);
+    expect(host.querySelector('.toolbar-end')!.lastElementChild?.className).toBe('settings-anchor');
+  });
+
+  it('keeps New and Open without a document, and hides the sidebar toggle, Find and the sidebar shortcut', async () => {
+    mock.takePendingPaths.mockResolvedValue([]);
+    await act(async () => { root.render(<App />); });
+    expect(toolbarButton('새로 만들기')).toBeTruthy();
+    expect(toolbarButton('열기')).toBeTruthy();
+    expect(toggle()).toBeNull();
+    expect(host.querySelector('[aria-label="찾기"]')).toBeNull();
+    const chord = await press({ key: '\\', code: 'Backslash', metaKey: true });
+    expect(chord.defaultPrevented).toBe(true);
+    expect(localStorage.getItem('markdown:sidebar')).toBe('open');
+    await act(async () => { toolbarButton('새로 만들기')!.click(); });
+    expect(host.querySelector('.status-bar')?.textContent).toContain('새 문서 · 아직 저장하지 않음');
+    expect(host.querySelector('[aria-label="시각 편집 테스트"]')).toBeTruthy();
+  });
+
+  it('creates a new document from the toolbar New button', async () => {
+    await act(async () => { root.render(<App />); });
+    await act(async () => { toolbarButton('새로 만들기')!.click(); });
+    expect(host.querySelector('[aria-label="시각 편집 테스트"]')).toBeTruthy();
+    expect(host.querySelector('.status-bar')?.textContent).toContain('새 문서 · 아직 저장하지 않음');
+  });
+
+  it('opens the find bar from the toolbar Find button', async () => {
+    await act(async () => { root.render(<App />); });
+    expect(host.querySelector('[aria-label="문서에서 찾기"]')).toBeNull();
+    await act(async () => { host.querySelector<HTMLButtonElement>('[aria-label="찾기"]')!.click(); });
+    expect(host.querySelector('[aria-label="문서에서 찾기"]')).toBeTruthy();
+    expect(document.activeElement).toBe(host.querySelector('[aria-label="문서에서 찾기"]'));
+  });
+
+  it('removes New document from the more menu and keeps Save As and source editing', async () => {
+    await act(async () => { root.render(<App />); });
+    await act(async () => { host.querySelector<HTMLButtonElement>('[aria-label="더 보기"]')!.click(); });
+    const menu = host.querySelector('.settings-menu')!;
+    expect(Array.from(menu.children).map(item => item.tagName === 'BUTTON' ? item.textContent : item.className)).toEqual(['다른 이름으로 저장⇧⌘S', 'menu-rule', '고급: Markdown 원문 편집']);
+    expect(menu.textContent).not.toContain('새 문서');
+  });
+
+  it('keeps Same document in new window, Reload and Outline working in place', async () => {
+    mock.duplicateWindow.mockImplementation(async data => ({ id: 'group', version: 1, epoch: 1, editor: 'main', pending: null, members: ['main', 'linked-1'], data }));
+    await act(async () => { root.render(<App />); });
+    await act(async () => { host.querySelector<HTMLButtonElement>('[aria-label="목차 열기 또는 닫기"]')!.click(); });
+    expect(host.querySelector('aside.outline')).toBeTruthy();
+    expect(Array.from(host.querySelector('.workspace')!.children).map(item => item.className.split(' ')[0])).toEqual(['recent-sidebar', 'outline', 'document-scroll']);
+    await act(async () => { host.querySelector<HTMLButtonElement>('[aria-label="새로고침"]')!.click(); });
+    expect(mock.openPath).toHaveBeenCalledTimes(2);
+    expect(mock.openPath).toHaveBeenLastCalledWith('/first.md');
+    await act(async () => { host.querySelector<HTMLButtonElement>('[aria-label="같은 문서 새 창"]')!.click(); });
+    expect(mock.duplicateWindow).toHaveBeenCalledOnce();
+  });
+
+  it('lists recent files with parent folders, highlights the open document and opens another one', async () => {
+    seed();
+    await act(async () => { root.render(<App />); });
+    expect(sidebar()!.querySelector('.recent-sidebar-label')?.textContent).toBe('최근 연 파일최대 10개');
+    expect(names()).toEqual(['first.md', 'second.md', 'memo.md']);
+    expect(rows().map(item => item.querySelector('small')?.textContent)).toEqual(['/', 'Documents/영상', 'me/Desktop']);
+    expect(rows().map(item => item.querySelector('.recent-open')!.getAttribute('title'))).toEqual(['/first.md', '/Users/me/Documents/영상/second.md', '/Users/me/Desktop/memo.md']);
+    expect(rows().map(item => item.classList.contains('current'))).toEqual([true, false, false]);
+    expect(row('first.md').querySelector('.recent-open')!.getAttribute('aria-current')).toBe('true');
+    expect(row('second.md').querySelector('.recent-open')!.hasAttribute('aria-current')).toBe(false);
+    expect(mock.existingPaths).toHaveBeenLastCalledWith(['/first.md', '/Users/me/Documents/영상/second.md', '/Users/me/Desktop/memo.md']);
+    expect(sidebar()!.querySelector('button button')).toBeNull();
+    await act(async () => { row('first.md').querySelector<HTMLButtonElement>('.recent-open')!.click(); });
+    expect(mock.openPath).toHaveBeenCalledTimes(1);
+    await act(async () => { row('second.md').querySelector<HTMLButtonElement>('.recent-open')!.click(); });
+    expect(mock.openPath).toHaveBeenLastCalledWith('/Users/me/Documents/영상/second.md');
+    expect(host.querySelector('article')?.textContent).toContain('두 번째');
+    expect(names()).toEqual(['second.md', 'first.md', 'memo.md']);
+    expect(row('second.md').classList.contains('current')).toBe(true);
+    expect(row('first.md').classList.contains('current')).toBe(false);
+  });
+
+  it('asks before leaving unsaved changes when a recent file is clicked', async () => {
+    seed();
+    await act(async () => { root.render(<App />); });
+    await act(async () => { mock.menuListener?.({ payload: 'toggle-edit' }); });
+    await act(async () => { host.querySelector<HTMLButtonElement>('[aria-label="테스트 문장 입력"]')!.click(); });
+    await act(async () => { row('memo.md').querySelector<HTMLButtonElement>('.recent-open')!.click(); });
+    expect(host.querySelector('#unsaved-title')).toBeTruthy();
+    expect(mock.openPath).toHaveBeenCalledTimes(1);
+    await act(async () => { Array.from(host.querySelectorAll('button')).find(button => button.textContent === '취소')!.click(); });
+    expect(host.querySelector('.recent-row.current .recent-name')?.textContent).toBe('first.md');
+    expect(mock.openPath).toHaveBeenCalledTimes(1);
+  });
+
+  it('removes a file only from the list and storage with the hover X button', async () => {
+    seed();
+    await act(async () => { root.render(<App />); });
+    expect(host.querySelector('[aria-label="first.md 목록에서 빼기"]')).toBeNull();
+    const forget = host.querySelector<HTMLButtonElement>('[aria-label="memo.md 목록에서 빼기"]')!;
+    expect(forget.title).toBe('목록에서 빼기');
+    expect(forget.parentElement).toBe(row('memo.md'));
+    await act(async () => { forget.click(); });
+    expect(names()).toEqual(['first.md', 'second.md']);
+    expect(stored()).toEqual(['/first.md', '/Users/me/Documents/영상/second.md']);
+    expect(mock.openPath).toHaveBeenCalledTimes(1);
+    expect(host.querySelector('.recent-row.current .recent-name')?.textContent).toBe('first.md');
+  });
+
+  it('shows missing files dimmed and disabled, rechecks on window focus, and still lets X remove them', async () => {
+    seed();
+    await act(async () => { root.render(<App />); });
+    expect(rows().some(item => item.classList.contains('missing'))).toBe(false);
+    mock.existingPaths.mockImplementation(async (paths: string[]) => paths.map(path => !path.endsWith('memo.md')));
+    await act(async () => { mock.focusListener?.(); });
+    const missing = row('memo.md');
+    expect(missing.classList.contains('missing')).toBe(true);
+    const open = missing.querySelector<HTMLButtonElement>('.recent-open')!;
+    expect(open.disabled).toBe(true);
+    expect(open.title).toBe('파일을 찾을 수 없습니다. 옮겼거나 지웠을 수 있습니다.');
+    expect(missing.querySelector('small')?.textContent).toBe('파일을 찾을 수 없음');
+    expect(row('second.md').classList.contains('missing')).toBe(false);
+    await act(async () => { open.click(); });
+    expect(mock.openPath).toHaveBeenCalledTimes(1);
+    await act(async () => { host.querySelector<HTMLButtonElement>('[aria-label="memo.md 목록에서 빼기"]')!.click(); });
+    expect(names()).toEqual(['first.md', 'second.md']);
+    expect(stored()).not.toContain('/Users/me/Desktop/memo.md');
+  });
+
+  it('shows one line when the recent list is empty', async () => {
+    await act(async () => { root.render(<App />); });
+    await act(async () => { mock.menuListener?.({ payload: 'new' }); });
+    localStorage.removeItem('markdown:recent-files');
+    await act(async () => { window.dispatchEvent(new StorageEvent('storage', { key: 'markdown:recent-files' })); });
+    expect(rows()).toEqual([]);
+    expect(sidebar()!.querySelector('.recent-sidebar-empty')?.textContent).toBe('최근에 연 파일이 없습니다.');
+  });
+
+  it('toggles the sidebar with the button, Cmd/Ctrl+Backslash and the native menu, and remembers the state', async () => {
+    await act(async () => { root.render(<App />); });
+    expect(sidebar()).toBeTruthy();
+    expect(toggle()!.getAttribute('aria-pressed')).toBe('true');
+    expect(toggle()!.classList.contains('active')).toBe(true);
+    await act(async () => { toggle()!.click(); });
+    expect(sidebar()).toBeNull();
+    expect(toggle()!.getAttribute('aria-pressed')).toBe('false');
+    expect(toggle()!.classList.contains('active')).toBe(false);
+    expect(localStorage.getItem('markdown:sidebar')).toBe('closed');
+    const chord = await press({ key: '\\', code: 'Backslash', metaKey: true });
+    expect(chord.defaultPrevented).toBe(true);
+    expect(sidebar()).toBeTruthy();
+    expect(localStorage.getItem('markdown:sidebar')).toBe('open');
+    await press({ key: '₩', code: 'Backslash', ctrlKey: true });
+    expect(sidebar()).toBeNull();
+    for (const options of [{ shiftKey: true, metaKey: true }, { altKey: true, metaKey: true }, { metaKey: true, ctrlKey: true }, {}, { metaKey: true, repeat: true }]) {
+      const ignored = await press({ key: '\\', code: 'Backslash', ...options });
+      expect(sidebar()).toBeNull();
+      if (!options.metaKey || options.ctrlKey || options.shiftKey || options.altKey) expect(ignored.defaultPrevented).toBe(false);
+    }
+    await act(async () => { mock.menuListener?.({ payload: 'sidebar' }); });
+    expect(sidebar()).toBeTruthy();
+    await act(async () => { mock.menuListener?.({ payload: 'sidebar' }); });
+    expect(sidebar()).toBeNull();
+    await act(async () => { root.unmount(); });
+    root = createRoot(host);
+    await act(async () => { root.render(<App />); });
+    expect(sidebar()).toBeNull();
+    expect(toggle()!.getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('opens the sidebar by default and does not toggle it during Korean composition', async () => {
+    await act(async () => { root.render(<App />); });
+    expect(sidebar()).toBeTruthy();
+    window.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+    const chord = await press({ key: '\\', code: 'Backslash', metaKey: true });
+    expect(chord.defaultPrevented).toBe(true);
+    expect(sidebar()).toBeTruthy();
+    window.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }));
+    await press({ key: '\\', code: 'Backslash', metaKey: true });
+    expect(sidebar()).toBeNull();
   });
 });

@@ -262,6 +262,7 @@ describe('`/이모지` → ":" + emoji menu ([측정 2026-12-02 메인 세션 M9
     const vp = { width: 1461, height: 1560 };
     expect(emojiPickerPlacement({ left: 559.5, top: 322, bottom: 340 }, vp)).toEqual({ left: 559.5, top: 344 }); // left = caret, top = bottom + 4 [M10]
     expect(emojiPickerPlacement({ left: 559.5, top: 1400, bottom: 1418 }, vp)).toEqual({ left: 559.5, top: 1400 - 4 - 356 });
+    expect(emojiPickerPlacement({ left: 200, top: 322, bottom: 340 }, { ...vp, left: 248 }).left).toBe(256); // sidebar covers x < 248
     expect(emojiPickerPlacement({ left: 559.5, top: 1400, bottom: 1418 }, vp, 104)).toEqual({ left: 559.5, top: 1422 }); // the grid fits below
     expect(emojiPickerPlacement({ left: 1400, top: 322, bottom: 340 }, vp).left).toBe(1461 - 408 - 8);
   });

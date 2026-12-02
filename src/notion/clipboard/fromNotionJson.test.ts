@@ -1,6 +1,7 @@
 import type { Node as PMNode } from '@milkdown/kit/prose/model';
 import { describe, expect, it } from 'vitest';
 import { parseNotionMarkdown, serializeNotionMarkdown } from '../markdown';
+import MEASURED_TABLE from '../markdown/fixtures/notion-6d-table.md?raw';
 import { notionSchema } from '../schema';
 import { fromNotionBlocksJson, fromNotionTextJson, inlineFromRichText, pastedLanguage, shortLanguage } from './fromNotionJson';
 import { toNotionBlocksJson } from './notionJson';
@@ -141,6 +142,27 @@ describe('fromNotionBlocksJson', () => {
     expect(toMarkdown(fromNotionBlocksJson(json))).toBe(
       '- [x] 완료\n\n<ol type="i">\n<li>\n로마\n</li>\n</ol>\n\n<toggle heading="h4">\n열리는 제목\n\n안\n</toggle>\n\n```py\nx = 1\ny = 2\n```\n\n'
       + '<callout icon="🔥">\n옛 콜아웃\n</callout>\n\n| 머리 | 둘 |\n| --- | --- |\n|  | 값 |\n');
+  });
+
+  it('표 열 너비·색 ↔ format.table_block_column_format, 행 색 ↔ 행 format.block_color (inference: notion-types layout)', () => {
+    let next = 0;
+    const json = JSON.parse(toNotionBlocksJson(blocksOf(MEASURED_TABLE), { newId: () => `id-${next++}` }));
+    const map = json.blocks[0].blockSubtree.block;
+    const table = map[json.blocks[0].blockId].value;
+    const [c0, c1, c2, c3] = table.format.table_block_column_order;
+    expect(table.format.table_block_column_format).toEqual({ [c0]: { width: 176.75 }, [c1]: { width: 176.75, color: 'red' }, [c2]: { width: 176.75 }, [c3]: { width: 176.75 } });
+    expect(table.content.map((id: string) => map[id].value.format)).toEqual([undefined, undefined, { block_color: 'blue_background' }, undefined]);
+    // App → app copy keeps them (the measured save comes back byte for byte).
+    expect(toMarkdown(fromNotionBlocksJson(JSON.stringify(json)))).toBe(MEASURED_TABLE);
+    // A plain table writes no column format; an all-empty one reads as no colgroup.
+    const plain = JSON.parse(toNotionBlocksJson(blocksOf('| a | b |\n| --- | --- |\n')));
+    expect(plain.blocks[0].blockSubtree.block[plain.blocks[0].blockId].value.format.table_block_column_format).toBeUndefined();
+    const odd = envelope(['t', { t: { type: 'table', format: { table_block_column_order: ['k1', 'k2'], table_block_column_header: true, table_block_column_format: { k1: { width: 'wide' }, k2: { color: 'default' } } }, content: ['r'] },
+      r: { type: 'table_row', format: { block_color: 'yellow_background' }, properties: { k1: [['가']] } } }]);
+    expect(toMarkdown(fromNotionBlocksJson(odd))).toBe('<table header-row="true">\n<tr color="yellow_bg">\n<td>\n가\n</td>\n<td></td>\n</tr>\n</table>\n');
+    const gray = envelope(['t', { t: { type: 'table', format: { table_block_column_order: ['k1', 'k2'], table_block_column_header: true, table_block_column_format: { k2: { width: 215, color: 'gray_background' } } }, content: ['r'] },
+      r: { type: 'table_row', properties: { k1: [['가']] } } }]);
+    expect(fromNotionBlocksJson(gray)![0].firstChild!.attrs.cols).toEqual([{ width: null, color: null }, { width: 215, color: 'gray_bg' }]);
   });
 
   it('글머리 목록 형식 ↔ format.bullet_list_format (disc / circle / square measured; [측정 2026-12-02 메인 세션 M2, M3])', () => {

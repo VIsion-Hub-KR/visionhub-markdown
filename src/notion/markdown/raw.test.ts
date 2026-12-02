@@ -52,11 +52,16 @@ describe('raw 블록 — 원문 그대로', () => {
     expect(preserved(doc, blocks)).toBe(doc);
   });
 
-  it('표현할 수 없는 속성·구조는 통째로 raw (colgroup, 행 색, fit-page-width, 모르는 속성)', () => {
-    const styled = '<table header-row="true">\n<colgroup>\n<col width="215" />\n<col color="red" />\n</colgroup>\n<tr>\n<td>\nD 조작 1\n</td>\n<td>\nD 조작 2\n</td>\n</tr>\n<tr color="blue_bg">\n<td>\nD 가\n</td>\n<td>\nD 나\n</td>\n</tr>\n</table>';
+  it('표현할 수 없는 속성·구조는 통째로 raw (표의 모르는 속성·요소, 모르는 속성)', () => {
+    // colgroup, <tr color> and fit-page-width are table attributes since W1 (markdown/table.test.ts); other table parts stay raw.
     for (const source of [
-      styled,
-      '<table fit-page-width="true" header-row="true">\n<tr>\n<td>\na\n</td>\n</tr>\n</table>',
+      '<table header-row="true" layout="fixed">\n<tr>\n<td>\na\n</td>\n</tr>\n</table>',
+      '<table fit-page-width="yes">\n<tr>\n<td>\na\n</td>\n</tr>\n</table>',
+      '<table header-row="true">\n<colgroup>\n<col width="215px" />\n</colgroup>\n<tr>\n<td>\na\n</td>\n</tr>\n</table>',
+      '<table header-row="true">\n<colgroup>\n<col span="2" />\n</colgroup>\n<tr>\n<td>\na\n</td>\n</tr>\n</table>',
+      '<table header-row="true">\n<colgroup>\n<col />\n<col />\n</colgroup>\n<tr>\n<td>\na\n</td>\n</tr>\n</table>',
+      '<table header-row="true">\n<tr>\n<td>\na\n</td>\n</tr>\n<colgroup>\n<col />\n</colgroup>\n</table>',
+      '<table header-row="true">\n<tr height="40">\n<td>\na\n</td>\n</tr>\n</table>',
       '<callout icon="💡" weird="1">\n글\n</callout>',
       '<p color="red" icon="x">\n글\n</p>',
       '<ul>\n<li>\na\n</li>\n일반 줄\n</ul>',

@@ -186,6 +186,19 @@ async fn resolve_local_image(
     .map_err(|_| lock_error())?
 }
 
+// Recent-file list check: existence only, never content or metadata. Off the main thread.
+#[tauri::command(async)]
+fn existing_paths(paths: Vec<String>) -> Vec<bool> {
+    paths
+        .iter()
+        .take(50)
+        .map(|path| {
+            let path = Path::new(path);
+            path.is_absolute() && document::is_markdown(path) && path.is_file()
+        })
+        .collect()
+}
+
 #[tauri::command]
 async fn open_external(url: String) -> Result<(), FileError> {
     let parsed = tauri::Url::parse(&url)
@@ -311,6 +324,8 @@ fn build_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
         "보기",
         true,
         &[
+            &MenuItem::with_id(app, "sidebar", "사이드바", true, Some("CmdOrCtrl+Backslash"))?,
+            &PredefinedMenuItem::separator(app)?,
             &MenuItem::with_id(app, "zoom-in", "확대", true, Some("CmdOrCtrl+="))?,
             &MenuItem::with_id(app, "zoom-out", "축소", true, Some("CmdOrCtrl+-"))?,
             &MenuItem::with_id(app, "zoom-reset", "원래 크기 (100%)", true, Some("CmdOrCtrl+0"))?,
@@ -340,6 +355,7 @@ pub fn run() {
             save_document_as,
             take_pending_paths,
             resolve_local_image,
+            existing_paths,
             linked::confirm_close,
             linked::cancel_quit,
             linked::shared_snapshot,
@@ -367,7 +383,7 @@ pub fn run() {
         .on_menu_event(|app, event| match event.id().as_ref() {
             "quit" => linked::request_quit(app),
             "close" => { if let Some(label) = linked::active_label(app) { linked::request_close(app, &label); } },
-            action @ ("new" | "open" | "reload" | "duplicate" | "find" | "save" | "save-as" | "toggle-edit" | "zoom-in" | "zoom-out" | "zoom-reset") => {
+            action @ ("new" | "open" | "reload" | "duplicate" | "find" | "save" | "save-as" | "toggle-edit" | "sidebar" | "zoom-in" | "zoom-out" | "zoom-reset") => {
                 if let Some(label) = linked::active_label(app) { let _ = app.emit_to(&label, "menu-action", action); }
             }
             _ => {}
@@ -401,4 +417,59 @@ pub fn run() {
         }
         _ => {}
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::existing_paths;
+    use std::{fs, path::Path};
+
+    fn text(path: &Path) -> String {
+        path.to_str().unwrap().to_owned()
+    }
+
+    #[test]
+    fn existing_paths_accepts_only_absolute_existing_markdown_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let md = dir.path().join("있는 문서.md");
+        let markdown = dir.path().join("NOTE.Markdown");
+        let plain = dir.path().join("note.txt");
+        let folder = dir.path().join("folder.md");
+        fs::write(&md, "# 문서").unwrap();
+        fs::write(&markdown, "본문").unwrap();
+        fs::write(&plain, "본문").unwrap();
+        fs::create_dir(&folder).unwrap();
+        let result = existing_paths(vec![
+            text(&md),
+            text(&markdown),
+            text(&dir.path().join("없는 문서.md")),
+            text(&plain),
+            text(&folder),
+            String::new(),
+        ]);
+        assert_eq!(result, vec![true, true, false, false, false, false]);
+    }
+
+    #[test]
+    fn existing_paths_rejects_a_relative_path_even_when_it_resolves_to_a_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let md = dir.path().join("문서.md");
+        fs::write(&md, "# 문서").unwrap();
+        let depth = std::env::current_dir().unwrap().components().count();
+        let relative = format!("{}{}", "../".repeat(depth), text(&md).trim_start_matches('/'));
+        assert!(Path::new(&relative).is_file());
+        assert_eq!(existing_paths(vec![relative, "문서.md".into()]), vec![false, false]);
+    }
+
+    #[test]
+    fn existing_paths_checks_only_the_first_fifty_paths() {
+        let dir = tempfile::tempdir().unwrap();
+        let md = dir.path().join("문서.md");
+        fs::write(&md, "# 문서").unwrap();
+        let mut paths = vec![text(&md); 60];
+        paths[49] = text(&dir.path().join("없는 문서.md"));
+        let mut expected = vec![true; 49];
+        expected.push(false);
+        assert_eq!(existing_paths(paths), expected);
+    }
 }

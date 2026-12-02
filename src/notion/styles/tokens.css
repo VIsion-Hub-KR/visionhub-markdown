@@ -114,6 +114,9 @@
   --nb-table-focus: rgb(25, 94, 167);
   --nb-table-pill: rgb(95, 94, 89);
   --nb-table-pill-border: rgb(255, 255, 255);
+  --nb-table-bar-icon: rgb(95, 94, 89); /* + 막대 아이콘 (부록6D D1-01) */
+  --nb-table-bar-hover: rgba(59, 20, 0, 0.127); /* + 막대 hover (D1-01 표준 대비 측정값. 고대비 --nb-hover와 같은 값) */
+  --nb-table-button-icon: rgb(255, 255, 255); /* 누른 알약 버튼의 흰 점 (D1-22) */
   --nb-image-handle-bg: rgba(15, 15, 15, 0.6);
   --nb-image-handle-border: rgba(255, 255, 255, 0.9);
 
@@ -193,6 +196,9 @@
   --nb-table-focus: rgb(101, 167, 255); /* [측정 2026-12-02 메인 세션 M5] */
   --nb-table-pill: rgb(212, 211, 207); /* 원자료 all_dark 표 알약 */
   --nb-table-pill-border: rgb(25, 25, 25);
+  --nb-table-bar-icon: rgb(212, 211, 207); /* 추론: 어두운 손잡이 아이콘(--nb-handle-icon)과 같게 */
+  --nb-table-bar-hover: rgba(255, 255, 255, 0.137); /* 추론: 어두운 --nb-hover와 같게 */
+  --nb-table-button-icon: rgb(255, 255, 255); /* 추론: 파란 버튼 위 흰 점 */
   --nb-accent: rgb(101, 167, 255); /* 선택 도구 켜짐 [측정 2026-12-02 메인 세션 M5] */
 
   /* 어두운 UI 요소 — [측정 2026-12-02 메인 세션 M4]. 표시가 없는 값은 실측 */

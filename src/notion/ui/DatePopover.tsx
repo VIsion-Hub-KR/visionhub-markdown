@@ -58,9 +58,9 @@ export function DatePopover({ bridge, request, onClose }: { bridge: NotionBridge
   const startInput = useRef<HTMLInputElement>(null);
   const done = useRef(false);
   const [at] = useState(() => {
-    const vp = viewport(), box = request.anchor;
+    const vp = viewport(bridge.overlay()), box = request.anchor;
     const top = box.bottom + HEIGHT > vp.height - 8 && box.top - HEIGHT >= 8 ? box.top - HEIGHT : box.bottom; // above: inference
-    return { left: clampX(box.left, WIDTH, vp.width), top };
+    return { left: clampX(box.left, WIDTH, vp.width, vp.left), top };
   });
 
   useEffect(() => { startInput.current?.focus(); startInput.current?.select(); }, []);

@@ -26,7 +26,8 @@ describe('설계 §3 스키마 계약', () => {
     expect(attrs('code_block')).toEqual(['color', 'language']);
     expect(attrs('image')).toEqual(['color', 'src', 'caption', 'width', 'title']); // title: Markdown title kept as written
     expect(Object.keys(schema.marks.link.spec.attrs ?? {})).toEqual(['href', 'title', 'ref']); // title/ref: link title and reference-link label
-    expect(attrs('table')).toEqual(['color', 'headerRow', 'headerColumn']);
+    expect(attrs('table')).toEqual(['color', 'headerRow', 'headerColumn', 'cols', 'fitPageWidth']); // colgroup, fit-page-width (부록6D §3)
+    expect(attrs('table_row')).toEqual(['color']); // <tr color> (부록6D D1-17)
     expect(attrs('column')).toEqual(['color', 'ratio']);
     expect(attrs('raw')).toEqual(['color', 'source', 'label']);
     for (const type of BLOCK_TYPES) expect(schema.nodes[type].isInGroup('blockContent'), type).toBe(true);
@@ -132,6 +133,29 @@ describe('설계 §4 DOM 계약 (toDOM)', () => {
     const back = DOMParser.fromSchema(schema).parse(host);
     back.check();
     expect(withoutIds(back)).toEqual(withoutIds(doc));
+  });
+});
+
+describe('표 열·행 속성 DOM (부록6D §3, D1-17)', () => {
+  it('cols → data-cols JSON, fitPageWidth → data-fit-page-width, row color → tr[data-row-color], and back', () => {
+    const source = '<table fit-page-width="true" header-row="true">\n<colgroup>\n<col width="176.75" color="red" />\n<col />\n</colgroup>\n<tr color="blue_bg">\n<td>\n가\n</td>\n<td color="green"></td>\n</tr>\n</table>\n';
+    const doc = parseNotionMarkdown(source);
+    const host = document.createElement('div');
+    host.appendChild(DOMSerializer.fromSchema(schema).serializeFragment(doc.content));
+    const content = host.querySelector('.nb-table')!;
+    expect(JSON.parse(content.getAttribute('data-cols')!)).toEqual([{ width: 176.75, color: 'red' }, { width: null, color: null }]);
+    expect(content.getAttribute('data-fit-page-width')).toBe('true');
+    expect(host.querySelector('tr')!.getAttribute('data-row-color')).toBe('blue_bg');
+    expect(host.querySelector('tr')!.hasAttribute('data-color')).toBe(false); // a tr data-color would color the cells' text
+    const back = DOMParser.fromSchema(schema).parse(host);
+    back.check();
+    expect(withoutIds(back)).toEqual(withoutIds(doc));
+    // A plain table writes none of them; broken JSON reads as no colgroup.
+    const plain = document.createElement('div');
+    plain.appendChild(DOMSerializer.fromSchema(schema).serializeFragment(parseNotionMarkdown('| a |\n| --- |').content));
+    expect(['data-cols', 'data-fit-page-width'].map(name => plain.querySelector('.nb-table')!.hasAttribute(name))).toEqual([false, false]);
+    plain.querySelector('.nb-table')!.setAttribute('data-cols', '{oops');
+    expect(DOMParser.fromSchema(schema).parse(plain).child(0).firstChild!.attrs.cols).toBeNull();
   });
 });
 

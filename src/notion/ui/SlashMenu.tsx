@@ -9,6 +9,7 @@ import { blockAround } from '../commands/structure';
 import { runSlashItem } from './slash/execute';
 import type { SlashIcon, SlashItem } from './slash/items';
 import { SLASH_GAP, SLASH_LEFT_FROM_CARET, slashPlacement, type SlashPlacement } from './slash/placement';
+import { viewport } from './inlineKit';
 import { closeSlashMenu, openState, slashMenuModel, type SlashOpen } from './slash/state';
 
 // `/` menu card. Look: editor.css `.nb-slash-menu` (324 wide, 40% of the window up to 448, items 32, fade + 0.96→1 in
@@ -51,8 +52,8 @@ function measure(view: EditorView, s: SlashOpen, side: SlashPlacement['placement
       const dom = ref ? view.nodeDOM(ref.pos) : null;
       left = dom instanceof HTMLElement ? dom.getBoundingClientRect().left : caret.left; // `+`: block left (t2f)
     }
-    const viewport = { width: document.documentElement.clientWidth || window.innerWidth, height: window.innerHeight };
-    const placed = slashPlacement(caret, left, viewport);
+    const room = viewport(view.dom); // x: the visible editor area (sidebar, outline)
+    const placed = slashPlacement(caret, left, { ...room, width: Math.min(room.width, document.documentElement.clientWidth || window.innerWidth) });
     if (side && side !== placed.placement) return { placement: side, left: placed.left, y: side === 'bottom' ? caret.bottom + SLASH_GAP : caret.top - SLASH_GAP };
     return placed;
   } catch { return null; } // no layout (hidden editor)

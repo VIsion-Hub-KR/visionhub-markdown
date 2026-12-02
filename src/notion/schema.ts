@@ -42,6 +42,22 @@ export function newBlockId(): string {
 
 const color = { color: { default: null as string | null } };
 
+/** One `<col>` of a table's `<colgroup>`: width in px and color, null when the attribute is absent. 부록6D §3, D1-09, D1-17 */
+export type TableCol = { width: number | null; color: string | null };
+
+/** `data-cols` JSON of a table → cols (null when absent or not a list of {width, color}). */
+function parseCols(text: string | null): TableCol[] | null {
+  if (!text) return null;
+  try {
+    const value: unknown = JSON.parse(text);
+    if (!Array.isArray(value)) return null;
+    return value.map((col: Partial<TableCol> | null) => {
+      const width = Number(col?.width); // JSON has no Infinity; NaN fails "> 0"
+      return { width: col?.width != null && width > 0 ? width : null, color: normalizeColor(col?.color) };
+    });
+  } catch { return null; }
+}
+
 function contentAttrs(node: PMNode, extra: Record<string, string | null | undefined> = {}): Record<string, string> {
   const attrs: Record<string, string> = { class: `nb-content nb-${node.type.name}` };
   for (const [key, value] of Object.entries(extra)) if (value != null) attrs[key] = value;
@@ -172,13 +188,26 @@ const nodes: Record<string, NodeSpec> = {
     },
   },
   table: {
+    // cols: the `<colgroup>` (null = none written); fitPageWidth: `fit-page-width` (null = attribute absent). 부록6D §3, D1-09, D1-17
     group: 'blockContent', content: 'table_row+', tableRole: 'table', isolating: true,
-    attrs: { ...color, headerRow: { default: true }, headerColumn: { default: false } },
+    attrs: { ...color, headerRow: { default: true }, headerColumn: { default: false }, cols: { default: null as TableCol[] | null }, fitPageWidth: { default: null as boolean | null } },
     parseDOM: [{
       tag: 'div.nb-table', contentElement: dom => dom.querySelector('tbody') ?? dom.querySelector('table') ?? dom,
-      getAttrs: dom => ({ headerRow: dom.getAttribute('data-header-row') !== 'false', headerColumn: bool(dom.getAttribute('data-header-column')) }),
+      getAttrs: dom => {
+        const fit = dom.getAttribute('data-fit-page-width');
+        return {
+          headerRow: dom.getAttribute('data-header-row') !== 'false', headerColumn: bool(dom.getAttribute('data-header-column')),
+          cols: parseCols(dom.getAttribute('data-cols')), fitPageWidth: fit === 'true' ? true : fit === 'false' ? false : null,
+        };
+      },
     }],
-    toDOM: node => ['div', contentAttrs(node, { 'data-header-row': String(node.attrs.headerRow), 'data-header-column': String(node.attrs.headerColumn) }), ['table', ['tbody', 0]]],
+    toDOM: node => {
+      const { headerRow, headerColumn, cols, fitPageWidth } = node.attrs;
+      return ['div', contentAttrs(node, {
+        'data-header-row': String(headerRow), 'data-header-column': String(headerColumn),
+        'data-cols': cols ? JSON.stringify(cols) : null, 'data-fit-page-width': fitPageWidth == null ? null : String(fitPageWidth),
+      }), ['table', ['tbody', 0]]];
+    },
   },
   toc: {
     group: 'blockContent', content: '', atom: true, attrs: { ...color },
@@ -204,9 +233,11 @@ const nodes: Record<string, NodeSpec> = {
   },
 
   table_row: {
-    content: 'table_cell+', tableRole: 'row',
-    parseDOM: [{ tag: 'tr' }],
-    toDOM: () => ['tr', 0],
+    // Row color `<tr color>`. 부록6D D1-17. DOM name data-row-color: a data-color here would color the cells' text by
+    // inheritance, but column color beats row color (editor/tableStyle.ts shows the winner on each cell).
+    content: 'table_cell+', tableRole: 'row', attrs: { ...color },
+    parseDOM: [{ tag: 'tr', getAttrs: dom => ({ color: normalizeColor(dom.getAttribute('data-row-color')) }) }],
+    toDOM: node => ['tr', node.attrs.color ? { 'data-row-color': node.attrs.color } : {}, 0],
   },
   table_cell: {
     // colspan/rowspan/colwidth are extra defaults so prosemirror-tables helpers work; Notion tables never merge cells.

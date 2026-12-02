@@ -28,7 +28,7 @@ export function IconPicker({ bridge, request, onClose }: { bridge: NotionBridge;
   const card = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
-  const [at] = useState(() => centeredBelow(request.anchor, 4, SIZE[request.tabs], viewport()));
+  const [at] = useState(() => centeredBelow(request.anchor, 4, SIZE[request.tabs], viewport(bridge.overlay())));
   useEffect(() => { input.current?.focus(); }, []);
   useOutsidePress(card, onClose);
 

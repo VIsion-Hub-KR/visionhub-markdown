@@ -18,3 +18,10 @@ export function rememberRecentFile(file: RecentFile): RecentFile[] {
   try { localStorage.setItem(RECENT_FILES_KEY, JSON.stringify(files)); } catch { /* Optional history must never prevent document access. */ }
   return files;
 }
+
+// Removes the entry from history only; the file itself is untouched.
+export function forgetRecentFile(path: string): RecentFile[] {
+  const files = readRecentFiles().filter(item => item.path !== path);
+  try { localStorage.setItem(RECENT_FILES_KEY, JSON.stringify(files)); } catch { /* Optional history must never prevent document access. */ }
+  return files;
+}
