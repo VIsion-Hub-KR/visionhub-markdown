@@ -8,7 +8,8 @@ import { EXAMPLE_MARKDOWN } from './fixtures/example';
 import { confirmClose, isNative, onCloseRequested, onOpenPaths, openPath, pickAndOpen, saveDocument, saveDocumentAs, takePendingPaths, type NativeDocument } from './native';
 import * as native from './native';
 import type { SharedSnapshot } from './shared';
-import { forgetRecentFile, readRecentFiles, rememberRecentFile, RECENT_FILES_KEY } from './recent';
+import { folderLabel, forgetRecentFile, parentFolder, readRecentFiles, rememberRecentFile, RECENT_FILES_KEY } from './recent';
+import { ariaShortcut, isWindows, shortcutText } from './platform';
 
 type Mode = 'read' | 'edit' | 'source';
 type ZoomAction = 'zoom-in' | 'zoom-out' | 'zoom-reset';
@@ -26,10 +27,6 @@ function preference<T extends string>(key: string, fallback: T): T {
 // Page title shown above the document like a Notion page title; display only, never saved into the file.
 function pageTitle(name: string): string {
   return name.replace(/\.(md|markdown)$/i, '') || name;
-}
-// Last two parent folders, e.g. /Users/me/Documents/영상/a.md → Documents/영상.
-function folderLabel(path: string): string {
-  return path.split('/').slice(0, -1).filter(Boolean).slice(-2).join('/') || '/';
 }
 function errorMessage(error: unknown): string {
   if (typeof error === 'object' && error && 'message' in error) return String(error.message);
@@ -568,12 +565,17 @@ export default function App() {
         }
         return;
       }
-      if (isNative()) return; // Native menu accelerators own desktop shortcuts.
-      if (event.defaultPrevented || event.repeat || event.isComposing || event.altKey || event.metaKey === event.ctrlKey) return;
+      const windowsApp = isNative() && isWindows();
+      if (isNative() && !windowsApp) return; // macOS menu accelerators own desktop shortcuts; Windows has no app menu.
+      if (event.defaultPrevented || event.repeat || event.isComposing || compositionActive.current || event.altKey || event.metaKey === event.ctrlKey) return;
       const actions = actionRef.current;
       if (event.key.toLowerCase() === 'o' && !event.shiftKey) { event.preventDefault(); void actions?.open(); }
       else if (event.key.toLowerCase() === 's') { event.preventDefault(); void actions?.save(event.shiftKey); }
       else if (event.key.toLowerCase() === 'n' && !event.shiftKey) { event.preventDefault(); void actions?.new(); }
+      else if (windowsApp && event.key.toLowerCase() === 'w' && !event.shiftKey) { event.preventDefault(); void native.windowShortcut('close').catch(showError); }
+      else if (windowsApp && event.key.toLowerCase() === 'q' && !event.shiftKey) { event.preventDefault(); void native.windowShortcut('quit').catch(showError); }
+      // Like the macOS menu, a handled chord never reaches the editor (Ctrl+Shift+S must not also strike the selection).
+      if (windowsApp && event.defaultPrevented) event.stopImmediatePropagation();
     };
     window.addEventListener('beforeunload', beforeUnload);
     window.addEventListener('keydown', keyDown, true);
@@ -634,22 +636,22 @@ export default function App() {
     <div className="app-content" inert={guardOpen || !!conflictPath}>
     <header className="toolbar">
       <div className="toolbar-start">
-        {session && <button className={`icon-button sidebar-toggle ${sidebarOpen ? 'active' : ''}`} aria-label="사이드바 열기 또는 닫기" title={'사이드바 (⌘\\)'} aria-pressed={sidebarOpen} onClick={toggleSidebar}><PanelLeft size={18} /></button>}
-        <button className="button quiet new-button" title="새로 만들기 (⌘N)" onClick={() => void newDocument()} disabled={busy}><FilePlus2 size={17} /><span>새로 만들기</span></button>
-        <button className="button quiet open-button" title="열기 (⌘O)" onClick={() => void open()} disabled={busy}><FolderOpen size={17} /><span>열기</span></button>
-        {session && <button className="button quiet save-button" title="저장하기 (⌘S)" onClick={() => void save()} disabled={busy}><Save size={17} /><span>저장하기</span>{dirty && <span className="dirty-dot" aria-label="저장하지 않은 변경 사항" />}</button>}
+        {session && <button className={`icon-button sidebar-toggle ${sidebarOpen ? 'active' : ''}`} aria-label="사이드바 열기 또는 닫기" title={shortcutText('사이드바 (⌘\\)')} aria-pressed={sidebarOpen} onClick={toggleSidebar}><PanelLeft size={18} /></button>}
+        <button className="button quiet new-button" title={shortcutText('새로 만들기 (⌘N)')} onClick={() => void newDocument()} disabled={busy}><FilePlus2 size={17} /><span>새로 만들기</span></button>
+        <button className="button quiet open-button" title={shortcutText('열기 (⌘O)')} onClick={() => void open()} disabled={busy}><FolderOpen size={17} /><span>열기</span></button>
+        {session && <button className="button quiet save-button" title={shortcutText('저장하기 (⌘S)')} onClick={() => void save()} disabled={busy}><Save size={17} /><span>저장하기</span>{dirty && <span className="dirty-dot" aria-label="저장하지 않은 변경 사항" />}</button>}
       </div>
       <div className="toolbar-end">
-        {session && <button className="icon-button" aria-label="찾기" title="찾기 (⌘F)" onClick={find}><Search size={18} /></button>}
+        {session && <button className="icon-button" aria-label="찾기" title={shortcutText('찾기 (⌘F)')} onClick={find}><Search size={18} /></button>}
         {session && <button className="icon-button" aria-label="같은 문서 새 창" title="같은 문서 새 창" disabled={busy || !isNative()} onClick={() => void duplicate()}><CopyPlus size={18} /></button>}
-        {session && <button className="icon-button" aria-label="새로고침" title="새로고침 (⌘R)" aria-keyshortcuts="Meta+R" disabled={busy || !session.document || !!(sharedInfo?.editor && sharedInfo.editor !== self.current)} onClick={() => void reload()}><RefreshCw size={18} /></button>}
+        {session && <button className="icon-button" aria-label="새로고침" title={shortcutText('새로고침 (⌘R)')} aria-keyshortcuts={ariaShortcut('Meta+R')} disabled={busy || !session.document || !!(sharedInfo?.editor && sharedInfo.editor !== self.current)} onClick={() => void reload()}><RefreshCw size={18} /></button>}
         {session && <button className={`icon-button outline-toggle ${outlineOpen ? 'active' : ''}`} title="목차" aria-label="목차 열기 또는 닫기" aria-pressed={outlineOpen} onClick={() => setOutlineOpen(value => !value)}><List size={19} /></button>}
-        {session && <button className={`button edit-toggle ${mode !== 'read' ? 'editing' : ''}`} aria-label={mode === 'read' ? '문서 편집' : '저장하고 읽기로 돌아가기'} title={`${mode === 'read' ? '문서 편집' : '저장하고 읽기로 돌아가기'} (⌘↵)`} aria-keyshortcuts="Meta+Enter" aria-pressed={mode !== 'read'} disabled={busy} onClick={() => void toggleEditing()}>{mode === 'read' ? <PencilLine size={16} /> : <Check size={16} />}<span>{busy ? '처리 중…' : mode === 'read' ? '편집' : '완료'}</span></button>}
+        {session && <button className={`button edit-toggle ${mode !== 'read' ? 'editing' : ''}`} aria-label={mode === 'read' ? '문서 편집' : '저장하고 읽기로 돌아가기'} title={shortcutText(`${mode === 'read' ? '문서 편집' : '저장하고 읽기로 돌아가기'} (⌘↵)`)} aria-keyshortcuts={ariaShortcut('Meta+Enter')} aria-pressed={mode !== 'read'} disabled={busy} onClick={() => void toggleEditing()}>{mode === 'read' ? <PencilLine size={16} /> : <Check size={16} />}<span>{busy ? '처리 중…' : mode === 'read' ? '편집' : '완료'}</span></button>}
         <button className="icon-button theme-toggle" aria-label={dark ? '밝은 모드로 전환' : '다크모드 켜기'} title={dark ? '밝은 모드로 전환' : '다크모드 켜기'} aria-pressed={dark} onClick={() => setTheme(dark ? 'light' : 'dark')}>{dark ? <Sun size={18} /> : <Moon size={18} />}</button>
         <div className="settings-anchor">
           <button className="icon-button" aria-label="더 보기" title="더 보기" aria-expanded={settingsOpen} onClick={() => setSettingsOpen(value => !value)}><MoreHorizontal size={21} /></button>
           {settingsOpen && <><button className="menu-backdrop" aria-label="메뉴 닫기" onClick={() => setSettingsOpen(false)} /><div className="settings-menu">
-            <button disabled={!session || busy} onClick={() => { setSettingsOpen(false); void save(true); }}><Save size={16} />다른 이름으로 저장<span className="shortcut">⇧⌘S</span></button>
+            <button disabled={!session || busy} onClick={() => { setSettingsOpen(false); void save(true); }}><Save size={16} />다른 이름으로 저장<span className="shortcut">{shortcutText('⇧⌘S')}</span></button>
             <div className="menu-rule" />
             <button disabled={!session || busy} onClick={() => { setSettingsOpen(false); void requestEditing('source').catch(showError); }}><Braces size={16} />고급: Markdown 원문 편집</button>
           </div></>}
@@ -660,7 +662,7 @@ export default function App() {
 
     {notice && <div className={`notice ${notice.kind}`} role={notice.kind === 'error' ? 'alert' : 'status'}><span>{notice.message}</span><button className="icon-button" aria-label="안내 닫기" onClick={() => setNotice(null)}><X size={16} /></button></div>}
 
-    {!session ? <main className="empty-state with-recent"><div className="empty-file"><FileText size={43} strokeWidth={1.15} /><span>md</span></div><h1>마크다운 파일을 열어 주세요</h1><p>내 컴퓨터의 문서를 편안하게 읽고 편집합니다.</p><button className="button primary" onClick={() => void open()}><FolderOpen size={18} />파일 열기<span className="keycap">⌘O</span></button><div className="empty-links"><button onClick={() => void newDocument()}>새 문서</button><span>·</span><button onClick={() => installDocument(null, EXAMPLE_MARKDOWN, '마크다운 예시.md', 'example')}>예시 문서 둘러보기</button></div><section className="recent-files" aria-label="최근 파일"><h2>최근 파일</h2>{recentFiles.length === 0 && <p className="recent-empty">최근에 연 파일이 없습니다.<br />파일을 열면 여기에 최대 10개를 표시합니다.</p>}{recentFiles.map(file => <button key={file.path} className="recent-file" title={file.path} disabled={busy} onClick={() => void openPaths([file.path])}><FileText size={18} /><span><strong>{file.name}</strong><small>{file.path.slice(0, file.path.lastIndexOf('/')) || '/'}</small></span></button>)}</section><small className="empty-hint">.md 또는 .markdown 파일을 이 창으로 끌어올 수도 있습니다.</small></main> : <div className="workspace">
+    {!session ? <main className="empty-state with-recent"><div className="empty-file"><FileText size={43} strokeWidth={1.15} /><span>md</span></div><h1>마크다운 파일을 열어 주세요</h1><p>내 컴퓨터의 문서를 편안하게 읽고 편집합니다.</p><button className="button primary" onClick={() => void open()}><FolderOpen size={18} />파일 열기<span className="keycap">{shortcutText('⌘O')}</span></button><div className="empty-links"><button onClick={() => void newDocument()}>새 문서</button><span>·</span><button onClick={() => installDocument(null, EXAMPLE_MARKDOWN, '마크다운 예시.md', 'example')}>예시 문서 둘러보기</button></div><section className="recent-files" aria-label="최근 파일"><h2>최근 파일</h2>{recentFiles.length === 0 && <p className="recent-empty">최근에 연 파일이 없습니다.<br />파일을 열면 여기에 최대 10개를 표시합니다.</p>}{recentFiles.map(file => <button key={file.path} className="recent-file" title={file.path} disabled={busy} onClick={() => void openPaths([file.path])}><FileText size={18} /><span><strong>{file.name}</strong><small>{parentFolder(file.path)}</small></span></button>)}</section><small className="empty-hint">.md 또는 .markdown 파일을 이 창으로 끌어올 수도 있습니다.</small></main> : <div className="workspace">
       {sidebarOpen && <aside className="recent-sidebar" aria-label="최근 연 파일"><div className="recent-sidebar-label"><span>최근 연 파일</span><span>최대 10개</span></div>{recentFiles.length === 0 && <p className="recent-sidebar-empty">최근에 연 파일이 없습니다.</p>}{recentFiles.map(file => {
         const isCurrent = file.path === session.document?.path, missing = !isCurrent && missingPaths.has(file.path);
         return <div key={file.path} className={`recent-row ${isCurrent ? 'current' : ''} ${missing ? 'missing' : ''}`}><button className="recent-open" title={missing ? '파일을 찾을 수 없습니다. 옮겼거나 지웠을 수 있습니다.' : file.path} aria-current={isCurrent ? 'true' : undefined} disabled={missing} onClick={() => { if (!isCurrent) void openPaths([file.path]); }}><FileText size={16} /><span><span className="recent-name">{file.name}</span><small>{missing ? '파일을 찾을 수 없음' : folderLabel(file.path)}</small></span></button>{!isCurrent && <button className="icon-button recent-forget" aria-label={`${file.name} 목록에서 빼기`} title="목록에서 빼기" onClick={() => setRecentFiles(forgetRecentFile(file.path))}><X size={14} /></button>}</div>;
@@ -672,7 +674,7 @@ export default function App() {
         {mode === 'source' && <div className="source-wrapper"><div className="source-label"><Braces size={15} />Markdown 원문<span>문법과 확장 블록을 그대로 편집합니다.</span></div><textarea key={`${session.key}-source`} aria-label="마크다운 원문 편집" className="source-editor" spellCheck={false} value={editorText(session.draft)} placeholder="# 새로운 문서" onChange={event => updateContent(event.target.value)} /></div>}
       </main>
     </div>}
-    <footer className="status-bar"><span>{session ? (dirty ? '저장하지 않은 변경 사항' : session.document ? '모든 변경 사항 저장됨' : session.kind === 'example' ? '예시 문서 · 저장하면 새 파일이 됩니다' : session.kind === 'file' ? '브라우저 미리보기 · 저장할 수 없음' : '새 문서 · 아직 저장하지 않음') : '마크다운'}</span><span>{session && <>{session.draft.length.toLocaleString()}자<span className="status-separator">·</span>{modeNames[mode]}<span className="status-separator">·</span></>}<span aria-label="확대 비율" title="⌘+ 확대 · ⌘− 축소 · ⌘0 원래 크기">{zoomPercent}%</span></span></footer>
+    <footer className="status-bar"><span>{session ? (dirty ? '저장하지 않은 변경 사항' : session.document ? '모든 변경 사항 저장됨' : session.kind === 'example' ? '예시 문서 · 저장하면 새 파일이 됩니다' : session.kind === 'file' ? '브라우저 미리보기 · 저장할 수 없음' : '새 문서 · 아직 저장하지 않음') : '마크다운'}</span><span>{session && <>{session.draft.length.toLocaleString()}자<span className="status-separator">·</span>{modeNames[mode]}<span className="status-separator">·</span></>}<span aria-label="확대 비율" title={shortcutText('⌘+ 확대 · ⌘− 축소 · ⌘0 원래 크기')}>{zoomPercent}%</span></span></footer>
     </div>
 
     {guardOpen && <div className="dialog-backdrop"><section className="dialog" role="alertdialog" aria-modal="true" aria-labelledby="unsaved-title" aria-describedby="unsaved-description"><div className="dialog-icon"><FileText size={25} /></div><h2 id="unsaved-title">변경 사항을 저장할까요?</h2><p id="unsaved-description">‘{current.current?.name}’에 저장하지 않은 변경 사항이 있습니다.</p><div className="dialog-actions"><button className="button" onClick={() => answerGuard(false)} autoFocus>취소</button><button className="button" onClick={() => answerGuard(true)}>저장하지 않음</button><button className="button primary" disabled={busy} onClick={async () => { if (await save()) answerGuard(true); }}>저장</button></div></section></div>}

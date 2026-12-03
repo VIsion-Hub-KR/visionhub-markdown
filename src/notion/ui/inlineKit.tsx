@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type RefObject } from 'react';
 import type { EditorView } from '@milkdown/kit/prose/view';
 import type { NotionBridge } from '../editor/bridge';
+import { shortcutText } from '../../platform';
 import type { Box, Point, Viewport } from './inline';
 
 // Small helpers shared by the toolbar, link popover, color menu, icon picker, equation editor and `:` menu.
@@ -46,7 +47,7 @@ export function rangeBox(view: EditorView, from: number, to: number): Box | null
 export function Tooltip({ bridge, anchor, title, sub }: { bridge: NotionBridge; anchor: Box; title: string; sub?: string }) {
   const { left, top } = toOverlay(bridge, { left: (anchor.left + anchor.right) / 2, top: anchor.top - 6 });
   return <div className="nb-tooltip" role="tooltip" style={{ left, top, transform: 'translate(-50%, -100%)' }}>
-    {title}{sub ? <span className="nb-tooltip-sub">{sub}</span> : null}
+    {title}{sub ? <span className="nb-tooltip-sub">{shortcutText(sub)}</span> : null}
   </div>;
 }
 

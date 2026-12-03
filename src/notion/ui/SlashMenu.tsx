@@ -9,6 +9,7 @@ import { blockAround } from '../commands/structure';
 import { runSlashItem } from './slash/execute';
 import type { SlashIcon, SlashItem } from './slash/items';
 import { SLASH_GAP, SLASH_LEFT_FROM_CARET, slashPlacement, type SlashPlacement } from './slash/placement';
+import { shortcutText } from '../../platform';
 import { viewport } from './inlineKit';
 import { closeSlashMenu, openState, slashMenuModel, type SlashOpen } from './slash/state';
 
@@ -125,7 +126,7 @@ export function SlashMenu({ bridge }: { bridge: NotionBridge | null }) {
     >
       <span className="nb-menu-icon"><SlashMenuIcon icon={item.icon} /></span>
       <span className="nb-menu-text">{item.label}{model.filtered && item.group === 'turn' && <span style={TURN_SUFFIX}> · 전환</span>}</span>
-      {item.hint && <span className="nb-menu-hint">{item.hint}</span>}
+      {item.hint && <span className="nb-menu-hint">{shortcutText(item.hint)}</span>}
     </div>;
   };
 

@@ -20,7 +20,8 @@
       "minHeight": 500,
       "center": true,
       "backgroundColor": "#FAF9F6",
-      "dragDropEnabled": true
+      "dragDropEnabled": true,
+      "scrollBarStyle": "fluentOverlay"
     }],
     "security": {
       "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http:; font-src 'self' data:; connect-src ipc: http://ipc.localhost; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'"

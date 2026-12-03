@@ -1,7 +1,7 @@
 import { undo } from '@milkdown/kit/prose/history';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createNotionEditor, type NotionEditorInstance } from '../editor/createEditor';
 import { BlockControls, openBlockMenu } from './BlockControls';
 import { tableMenuEntries } from './TableMenu';
@@ -283,6 +283,19 @@ describe('행·열 메뉴 (D1-10~D1-13, D1-17)', () => {
     menu = await openMenu(overlay, 'row');
     await act(async () => { menu.querySelector('input')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'd', ctrlKey: true, bubbles: true })); });
     expect(md()).toBe('| a | b |\n| --- | --- |\n| c | d |\n| c | d |\n| e | f |');
+  });
+  it('복제 shows ⌘D, and Ctrl+D on Windows', async () => {
+    const { overlay, view } = await mount(T);
+    const hint = (menu: Element) => item(menu, '복제').querySelector('.nb-menu-hint')?.textContent;
+    const windows = vi.spyOn(navigator, 'platform', 'get').mockReturnValue('Win32');
+    try {
+      await hover(view, 1, 1);
+      const menu = await openMenu(overlay, 'row');
+      expect(hint(menu)).toBe('Ctrl+D');
+      await act(async () => { menu.querySelector('input')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
+    } finally { windows.mockRestore(); }
+    await hover(view, 1, 1);
+    expect(hint(await openMenu(overlay, 'row'))).toBe('⌘D');
   });
   it('a press elsewhere drops the selection box', async () => {
     const { overlay, view } = await mount(T);

@@ -6,8 +6,11 @@ use serde::Serialize;
 pub const NOTION_BLOCKS_TYPE: &str = "text/_notion-blocks-v3-production";
 // A range copied inside one line. [측정 2026-12-02 메인 세션 M7]
 pub const NOTION_TEXT_TYPE: &str = "text/_notion-text-production";
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+#[cfg(target_os = "macos")]
 const WEB_CUSTOM_DATA: &str = "org.chromium.web-custom-data";
+// Chromium's Windows clipboard format name for the same pickle bytes.
+#[cfg(windows)]
+const WEB_CUSTOM_DATA: &str = "Chromium Web Custom MIME Data Format";
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -80,6 +83,7 @@ pub fn decode_custom_data(bytes: &[u8]) -> Option<Vec<(String, String)>> {
 }
 
 // Other apps decode public.html as Latin-1 without a charset; Chrome adds the same tag.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub fn html_with_charset(html: &str) -> String {
     if html.trim_start().to_ascii_lowercase().starts_with("<meta charset") {
         html.to_owned()
@@ -111,6 +115,53 @@ pub fn notion_custom_data(notion_json: &str, notion_text: &str) -> Option<Vec<u8
         .filter(|(_, value)| !value.is_empty())
         .collect();
     (!entries.is_empty()).then(|| encode_custom_data(&entries))
+}
+
+// Windows "HTML Format" (CF_HTML): UTF-8 with a header of byte offsets, written exactly
+// like Chromium's HtmlToCFHtml (Version 0.9, %010u numbers, no SourceURL).
+#[cfg_attr(not(windows), allow(dead_code))]
+const CF_HTML: &str = "HTML Format";
+const CF_HTML_START: &str = "<html>\r\n<body>\r\n<!--StartFragment-->";
+const CF_HTML_END: &str = "<!--EndFragment-->\r\n</body>\r\n</html>";
+
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn encode_cf_html(fragment: &str) -> Vec<u8> {
+    const HEADER_LEN: usize = 105; // the header below with four 10-digit numbers
+    let start_fragment = HEADER_LEN + CF_HTML_START.len();
+    let end_fragment = start_fragment + fragment.len();
+    let end_html = end_fragment + CF_HTML_END.len();
+    let mut out = format!(
+        "Version:0.9\r\nStartHTML:{HEADER_LEN:010}\r\nEndHTML:{end_html:010}\r\nStartFragment:{start_fragment:010}\r\nEndFragment:{end_fragment:010}\r\n"
+    );
+    debug_assert_eq!(out.len(), HEADER_LEN);
+    out.push_str(CF_HTML_START);
+    out.push_str(fragment);
+    out.push_str(CF_HTML_END);
+    out.into_bytes()
+}
+
+/// Markup between StartHTML and EndHTML, as Chromium's DataTransfer returns it; the
+/// fragment range when StartHTML is -1 or missing. None for anything malformed.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn decode_cf_html(bytes: &[u8]) -> Option<String> {
+    let bytes = &bytes[..bytes.iter().rposition(|&b| b != 0).map_or(0, |last| last + 1)];
+    // The header is the text before the first tag, so markup can never be read as a header.
+    let header_end = bytes.iter().position(|&b| b == b'<')?;
+    let header = std::str::from_utf8(&bytes[..header_end]).ok()?;
+    let offset = |key: &str| {
+        let value = header.lines().find_map(|line| line.strip_prefix(key)?.strip_prefix(':'))?;
+        usize::try_from(value.trim().parse::<i64>().ok()?).ok()
+    };
+    let (start, end) = match offset("StartHTML") {
+        Some(start) => (start, offset("EndHTML").unwrap_or(bytes.len())),
+        None => (offset("StartFragment")?, offset("EndFragment")?),
+    };
+    // Some writers overcount the end; never read past the data.
+    let end = end.min(bytes.len());
+    if start < header_end || start > end {
+        return None;
+    }
+    Some(String::from_utf8_lossy(&bytes[start..end]).into_owned())
 }
 
 #[cfg(target_os = "macos")]
@@ -147,11 +198,129 @@ mod mac {
     }
 }
 
+#[cfg(windows)]
+mod win {
+    use std::{ptr, thread, time::Duration};
+    use windows_sys::Win32::{
+        Foundation::{GlobalFree, HWND},
+        System::{
+            DataExchange::{CloseClipboard, EmptyClipboard, GetClipboardData, OpenClipboard, RegisterClipboardFormatW, SetClipboardData},
+            Memory::{GlobalAlloc, GlobalLock, GlobalSize, GlobalUnlock, GMEM_MOVEABLE},
+            Ole::CF_UNICODETEXT,
+        },
+    };
+
+    // Open clipboard; closed on drop. Another app may hold it briefly, so retry.
+    struct Clipboard;
+
+    impl Clipboard {
+        fn open(owner: HWND) -> Option<Self> {
+            for attempt in 0..10 {
+                if unsafe { OpenClipboard(owner) } != 0 {
+                    return Some(Self);
+                }
+                if attempt < 9 {
+                    thread::sleep(Duration::from_millis(10));
+                }
+            }
+            None
+        }
+    }
+
+    impl Drop for Clipboard {
+        fn drop(&mut self) {
+            unsafe { CloseClipboard() };
+        }
+    }
+
+    fn format(name: &str) -> u32 {
+        let wide: Vec<u16> = name.encode_utf16().chain(Some(0)).collect();
+        unsafe { RegisterClipboardFormatW(wide.as_ptr()) }
+    }
+
+    // The clipboard owns the memory once SetClipboardData succeeds.
+    unsafe fn set(format: u32, bytes: &[u8]) -> bool {
+        if format == 0 {
+            return false;
+        }
+        let memory = GlobalAlloc(GMEM_MOVEABLE, bytes.len());
+        if memory.is_null() {
+            return false;
+        }
+        let target = GlobalLock(memory) as *mut u8;
+        if target.is_null() {
+            GlobalFree(memory);
+            return false;
+        }
+        ptr::copy_nonoverlapping(bytes.as_ptr(), target, bytes.len());
+        GlobalUnlock(memory);
+        if SetClipboardData(format, memory).is_null() {
+            GlobalFree(memory);
+            return false;
+        }
+        true
+    }
+
+    // GlobalSize may round up; callers ignore the trailing bytes.
+    unsafe fn get(format: u32) -> Option<Vec<u8>> {
+        if format == 0 {
+            return None;
+        }
+        let memory = GetClipboardData(format);
+        if memory.is_null() {
+            return None;
+        }
+        let source = GlobalLock(memory) as *const u8;
+        if source.is_null() {
+            return None;
+        }
+        let bytes = std::slice::from_raw_parts(source, GlobalSize(memory)).to_vec();
+        GlobalUnlock(memory);
+        Some(bytes)
+    }
+
+    // The window owns the clipboard: after OpenClipboard(NULL), EmptyClipboard leaves no
+    // owner and SetClipboardData can fail.
+    pub fn write(owner: HWND, plain: &str, html: &str, custom: Option<&[u8]>) -> bool {
+        let Some(_clipboard) = Clipboard::open(owner) else { return false };
+        if unsafe { EmptyClipboard() } == 0 {
+            return false;
+        }
+        let text: Vec<u8> = plain.encode_utf16().chain(Some(0)).flat_map(u16::to_ne_bytes).collect();
+        let mut ok = unsafe { set(CF_UNICODETEXT as u32, &text) };
+        if !html.is_empty() {
+            let mut cf_html = super::encode_cf_html(html);
+            cf_html.push(0);
+            ok &= unsafe { set(format(super::CF_HTML), &cf_html) };
+        }
+        if let Some(custom) = custom {
+            ok &= unsafe { set(format(super::WEB_CUSTOM_DATA), custom) };
+        }
+        ok
+    }
+
+    pub fn read() -> (Option<String>, Option<String>, Option<Vec<u8>>) {
+        let Some(_clipboard) = Clipboard::open(ptr::null_mut()) else { return (None, None, None) };
+        let plain = unsafe { get(CF_UNICODETEXT as u32) }.map(|bytes| {
+            let units: Vec<u16> = bytes
+                .chunks_exact(2)
+                .map(|pair| u16::from_ne_bytes([pair[0], pair[1]]))
+                .take_while(|&unit| unit != 0)
+                .collect();
+            String::from_utf16_lossy(&units)
+        });
+        let html = unsafe { get(format(super::CF_HTML)) }.and_then(|bytes| super::decode_cf_html(&bytes));
+        let custom = unsafe { get(format(super::WEB_CUSTOM_DATA)) };
+        (plain, html, custom)
+    }
+}
+
 // Sync commands run on the main thread, where AppKit pasteboard calls belong.
 #[tauri::command]
-pub fn clipboard_write_rich(plain: String, html: String, notion_json: String, notion_text: String) -> Result<(), FileError> {
+pub fn clipboard_write_rich(window: tauri::WebviewWindow, plain: String, html: String, notion_json: String, notion_text: String) -> Result<(), FileError> {
     #[cfg(target_os = "macos")]
     {
+        let _ = window;
         let custom = notion_custom_data(&notion_json, &notion_text);
         if mac::write(&plain, &html, custom.as_deref()) {
             Ok(())
@@ -159,18 +328,31 @@ pub fn clipboard_write_rich(plain: String, html: String, notion_json: String, no
             Err(FileError::new("CLIPBOARD_ERROR", "클립보드에 복사하지 못했습니다."))
         }
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(windows)]
     {
-        let _ = (plain, html, notion_json, notion_text);
+        let custom = notion_custom_data(&notion_json, &notion_text);
+        let written = window.hwnd().is_ok_and(|owner| win::write(owner.0, &plain, &html, custom.as_deref()));
+        if written {
+            Ok(())
+        } else {
+            Err(FileError::new("CLIPBOARD_ERROR", "클립보드에 복사하지 못했습니다."))
+        }
+    }
+    #[cfg(not(any(target_os = "macos", windows)))]
+    {
+        let _ = (window, plain, html, notion_json, notion_text);
         Err(FileError::new("UNSUPPORTED_PLATFORM", "이 앱은 macOS용입니다."))
     }
 }
 
 #[tauri::command]
 pub fn clipboard_read_rich() -> Result<RichClipboard, FileError> {
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", windows))]
     {
+        #[cfg(target_os = "macos")]
         let (plain, html, custom) = mac::read();
+        #[cfg(windows)]
+        let (plain, html, custom) = win::read();
         Ok(RichClipboard {
             plain,
             html,
@@ -178,7 +360,7 @@ pub fn clipboard_read_rich() -> Result<RichClipboard, FileError> {
             notion_text: custom.as_deref().and_then(notion_text),
         })
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(not(any(target_os = "macos", windows)))]
     Err(FileError::new("UNSUPPORTED_PLATFORM", "이 앱은 macOS용입니다."))
 }
 
@@ -301,5 +483,73 @@ mod tests {
         let mut bytes = encode_custom_data(&[(NOTION_BLOCKS_TYPE, "{}")]);
         bytes.extend_from_slice(&[9, 9, 9, 9]);
         assert_eq!(notion_blocks(&bytes).as_deref(), Some("{}"));
+    }
+
+    // What Chrome writes for "<b>hi</b>": 105-byte header, %010u byte offsets.
+    const CHROME_CF_HTML: &str = "Version:0.9\r\nStartHTML:0000000105\r\nEndHTML:0000000186\r\nStartFragment:0000000141\r\nEndFragment:0000000150\r\n<html>\r\n<body>\r\n<!--StartFragment--><b>hi</b><!--EndFragment-->\r\n</body>\r\n</html>";
+
+    fn header_offset(bytes: &[u8], key: &str) -> usize {
+        let text = std::str::from_utf8(bytes).unwrap();
+        let line = text.lines().find(|line| line.starts_with(&format!("{key}:"))).unwrap();
+        let digits = &line[key.len() + 1..];
+        assert_eq!(digits.len(), 10, "{key} must be zero-padded to 10 digits");
+        digits.parse().unwrap()
+    }
+
+    #[test]
+    fn cf_html_encode_matches_chrome_byte_for_byte() {
+        assert_eq!(encode_cf_html("<b>hi</b>"), CHROME_CF_HTML.as_bytes());
+    }
+
+    #[test]
+    fn cf_html_offsets_are_byte_offsets_around_the_fragment() {
+        let fragment = "<p>한글 <b>굵게</b> 😀 이모지</p>";
+        let bytes = encode_cf_html(fragment);
+        let (start_html, end_html) = (header_offset(&bytes, "StartHTML"), header_offset(&bytes, "EndHTML"));
+        let (start, end) = (header_offset(&bytes, "StartFragment"), header_offset(&bytes, "EndFragment"));
+        assert!(bytes[start_html..].starts_with(b"<html>"));
+        assert_eq!(end_html, bytes.len());
+        assert_eq!(&bytes[start..end], fragment.as_bytes());
+        assert!(bytes[..start].ends_with(b"<!--StartFragment-->"));
+        assert!(bytes[end..].starts_with(b"<!--EndFragment-->"));
+        // Round trip returns the whole markup, like DataTransfer.getData("text/html") on Windows.
+        let html = decode_cf_html(&bytes).unwrap();
+        assert_eq!(html, format!("<html>\r\n<body>\r\n<!--StartFragment-->{fragment}<!--EndFragment-->\r\n</body>\r\n</html>"));
+    }
+
+    #[test]
+    fn cf_html_decodes_chrome_data_with_trailing_nuls() {
+        let mut bytes = CHROME_CF_HTML.as_bytes().to_vec();
+        bytes.extend_from_slice(&[0; 7]); // NUL terminator plus GlobalSize rounding
+        assert_eq!(decode_cf_html(&bytes).unwrap(), &CHROME_CF_HTML[105..]);
+    }
+
+    #[test]
+    fn cf_html_falls_back_to_the_fragment_without_start_html() {
+        let body = "<html><body><!--StartFragment--><i>x</i><!--EndFragment--></body></html>";
+        let with_fragment = |prefix: &str| {
+            let header_len = prefix.len() + "StartFragment:0000000000\r\nEndFragment:0000000000\r\n".len();
+            let (start, end) = (header_len + body.find("<i>").unwrap(), header_len + body.find("<!--EndFragment").unwrap());
+            format!("{prefix}StartFragment:{start:010}\r\nEndFragment:{end:010}\r\n{body}")
+        };
+        let minus_one = with_fragment("Version:1.0\r\nStartHTML:-1\r\nEndHTML:-1\r\n");
+        assert_eq!(decode_cf_html(minus_one.as_bytes()).as_deref(), Some("<i>x</i>"));
+        let missing = with_fragment("Version:1.0\r\n");
+        assert_eq!(decode_cf_html(missing.as_bytes()).as_deref(), Some("<i>x</i>"));
+    }
+
+    #[test]
+    fn cf_html_rejects_malformed_input() {
+        assert!(decode_cf_html(b"").is_none());
+        assert!(decode_cf_html(&[0, 0, 0]).is_none());
+        assert!(decode_cf_html(b"plain text without markup").is_none());
+        assert!(decode_cf_html(b"Version:0.9\r\n<html><body>x</body></html>").is_none());
+        assert!(decode_cf_html(b"Version:0.9\r\nStartHTML:abc\r\nEndHTML:0000000040\r\n<html></html>").is_none());
+        // Start beyond the data, inside the header, or after the end.
+        assert!(decode_cf_html(b"Version:0.9\r\nStartHTML:0000009999\r\nEndHTML:0000009999\r\n<html></html>").is_none());
+        assert!(decode_cf_html(b"Version:0.9\r\nStartHTML:0000000002\r\nEndHTML:0000000060\r\n<html></html>").is_none());
+        assert!(decode_cf_html(b"Version:0.9\r\nStartHTML:0000000058\r\nEndHTML:0000000057\r\n<html></html>").is_none());
+        // Markup that only looks like a header is never parsed as one.
+        assert!(decode_cf_html(b"<p>StartHTML:0000000000</p>").is_none());
     }
 }

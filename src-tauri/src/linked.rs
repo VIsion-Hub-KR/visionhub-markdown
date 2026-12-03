@@ -47,11 +47,19 @@ pub async fn duplicate_window(window: WebviewWindow, app: AppHandle, data: Share
         result
     };
     let mut builder = WebviewWindowBuilder::new(&app, &child, WebviewUrl::App("index.html".into()))
-        .title("마크다운").hidden_title(true).inner_size(1180.0, 820.0).min_inner_size(700.0, 500.0);
+        .title("마크다운").inner_size(1180.0, 820.0).min_inner_size(700.0, 500.0);
+    #[cfg(target_os = "macos")]
+    { builder = builder.hidden_title(true); }
+    // Same WebView2 environment as the main window (tauri.conf.json); a different one cannot share its data folder.
+    #[cfg(windows)]
+    { builder = builder.scroll_bar_style(tauri::webview::ScrollBarStyle::FluentOverlay); }
     if let (Ok(position), Ok(scale)) = (window.outer_position(), window.scale_factor()) {
         builder = builder.position(position.x as f64 / scale + 32.0, position.y as f64 / scale + 32.0);
     }
-    if let Err(error) = builder.build() {
+    let created = builder.build();
+    #[cfg(windows)]
+    if let Ok(created) = &created { crate::windows_webview::prepare_webview(created); }
+    if let Err(error) = created {
         let state = app.state::<AppState>();
         if let Some(remaining) = state.shared.lock().map_err(|_| lock_error())?.detach(&child) { broadcast(&app, &remaining); }
         return Err(FileError::new("WINDOW_ERROR", format!("새 창을 열지 못했습니다: {error}")));
@@ -141,6 +149,17 @@ pub fn request_quit(app: &AppHandle) {
 
 #[tauri::command]
 pub fn cancel_quit(app: AppHandle) { if let Ok(mut quitting) = app.state::<AppState>().quitting.lock() { *quitting = None; } }
+
+// Ctrl+W / Ctrl+Q on Windows, where there is no app menu to carry them.
+#[tauri::command]
+pub fn window_shortcut(window: WebviewWindow, app: AppHandle, action: String) -> Result<(), FileError> {
+    match action.as_str() {
+        "close" => request_close(&app, window.label()),
+        "quit" => request_quit(&app),
+        _ => return Err(FileError::new("INVALID_ACTION", "지원하지 않는 창 명령입니다.")),
+    }
+    Ok(())
+}
 
 pub fn destroyed(app: &AppHandle, label: &str) {
     let state = app.state::<AppState>();

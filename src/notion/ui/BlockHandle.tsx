@@ -2,6 +2,7 @@ import type { Node as PMNode } from '@milkdown/kit/prose/model';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { blockAt, childRefs, parentBlock, typeOf } from '../commands/structure';
 import type { NotionBridge } from '../editor/bridge';
+import { isWindows, shortcutText } from '../../platform';
 import { handleOrigin, handleTop, inHandleZone, passedDragThreshold, toBox, type Box, type HandleAnchor } from './drag/geometry';
 
 // Block handle: + (add below / ⌥ above) and ⋮⋮ (click = block menu, drag = move). REA 본문 §3-1, 추가측정 §3-8 H-1~H-8,
@@ -145,7 +146,7 @@ export function BlockHandle({ bridge, frozen, onMenu, onDragStart, onPlus }: {
       <button
         type="button"
         className="nb-handle-plus"
-        aria-label="블록을 아래에 추가하려면 클릭하고 위에 추가하려면 Option + 클릭하세요."
+        aria-label={`블록을 아래에 추가하려면 클릭하고 위에 추가하려면 ${isWindows() ? 'Alt' : 'Option'} + 클릭하세요.`}
         onMouseEnter={event => showTip('plus', event.currentTarget)}
         onMouseLeave={hideTip}
         onMouseDown={event => { event.preventDefault(); focusedAtPress.current = !!bridge.view?.hasFocus(); hideTip(); }}
@@ -181,8 +182,8 @@ export function BlockHandle({ bridge, frozen, onMenu, onDragStart, onPlus }: {
     </div>
     {tip && <div ref={tipRef} className="nb-tooltip" role="tooltip">
       {tip.kind === 'drag'
-        ? <><div>드래그해서 <span className="nb-tooltip-sub" style={{ display: 'inline' }}>옮기기</span></div><div>클릭하거나 <span className="nb-tooltip-key">⌘/</span><span className="nb-tooltip-sub" style={{ display: 'inline' }}>로 메뉴 열기</span></div></>
-        : <><div>클릭해서 <span className="nb-tooltip-sub" style={{ display: 'inline' }}>아래에 추가</span></div><div>옵션-클릭해서 <span className="nb-tooltip-sub" style={{ display: 'inline' }}>위에 추가</span></div></>}
+        ? <><div>드래그해서 <span className="nb-tooltip-sub" style={{ display: 'inline' }}>옮기기</span></div><div>클릭하거나 <span className="nb-tooltip-key">{shortcutText('⌘/')}</span><span className="nb-tooltip-sub" style={{ display: 'inline' }}>로 메뉴 열기</span></div></>
+        : <><div>클릭해서 <span className="nb-tooltip-sub" style={{ display: 'inline' }}>아래에 추가</span></div><div>{isWindows() ? 'Alt-클릭해서' : '옵션-클릭해서'} <span className="nb-tooltip-sub" style={{ display: 'inline' }}>위에 추가</span></div></>}
     </div>}
   </>;
 }

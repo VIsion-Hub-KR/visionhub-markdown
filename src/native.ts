@@ -77,6 +77,11 @@ export async function confirmClose(discardApproved = false): Promise<void> {
   if (isNative()) await invoke('confirm_close', { discardApproved });
 }
 
+// Windows has no app menu: Ctrl+W / Ctrl+Q reach the same guarded close and quit as the macOS menu items.
+export async function windowShortcut(action: 'close' | 'quit'): Promise<void> {
+  if (isNative()) await invoke('window_shortcut', { action });
+}
+
 export function windowLabel(): string { return isNative() ? getCurrentWindow().label : 'browser'; }
 export async function sharedSnapshot(): Promise<SharedSnapshot | null> { return isNative() ? invoke('shared_snapshot') : null; }
 export async function duplicateWindow(data: SharedData, editing: boolean): Promise<SharedSnapshot> { requireNative(); return invoke('duplicate_window', { data, editing }); }

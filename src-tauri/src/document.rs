@@ -148,7 +148,7 @@ pub fn revision(bytes: &[u8]) -> String {
 impl DocumentStore {
     pub fn open(&mut self, path: &Path) -> Result<NativeDocument, FileError> {
         validate_extension(path)?;
-        let path = fs::canonicalize(path).map_err(FileError::io)?;
+        let path = dunce::canonicalize(path).map_err(FileError::io)?;
         validate_extension(&path)?;
         let bytes = read_document_bytes(&path)?;
         let snapshot = Snapshot::from_bytes(&path, &bytes)?;
@@ -198,14 +198,14 @@ impl DocumentStore {
             .parent()
             .filter(|p| !p.as_os_str().is_empty())
             .ok_or_else(|| FileError::new("INVALID_PATH", "저장 폴더를 선택해 주세요."))?;
-        let parent = fs::canonicalize(parent).map_err(FileError::io)?;
+        let parent = dunce::canonicalize(parent).map_err(FileError::io)?;
         let name = path
             .file_name()
             .ok_or_else(|| FileError::new("INVALID_PATH", "파일 이름을 입력해 주세요."))?;
         let mut target = parent.join(name);
         // Resolve existing symlinks before replacement rather than destroying them.
         if target.exists() {
-            target = fs::canonicalize(&target).map_err(FileError::io)?;
+            target = dunce::canonicalize(&target).map_err(FileError::io)?;
         }
         validate_extension(&target)?;
         let bytes = source_path
@@ -253,11 +253,16 @@ impl DocumentStore {
         let Some(parent) = document_path.parent() else {
             return Ok(None);
         };
-        let path = match fs::canonicalize(parent.join(relative)) {
+        // Compare canonical forms on both sides, so a symlink or junction pointing
+        // outside the folder is still rejected.
+        let Ok(folder) = dunce::canonicalize(parent) else {
+            return Ok(None);
+        };
+        let path = match dunce::canonicalize(folder.join(relative)) {
             Ok(path) => path,
             Err(_) => return Ok(None),
         };
-        if !path.starts_with(parent) {
+        if !path.starts_with(&folder) {
             return Ok(None);
         }
         let meta = fs::metadata(&path).map_err(FileError::io)?;
@@ -367,6 +372,7 @@ fn atomic_replace(path: &Path, bytes: &[u8], expected: Option<&str>) -> Result<(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(unix)]
     use std::os::unix::fs::{symlink, PermissionsExt};
 
     #[test]
@@ -391,6 +397,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("draft.md");
         fs::write(&path, b"\xef\xbb\xbf# before\r\n").unwrap();
+        #[cfg(unix)]
         fs::set_permissions(&path, fs::Permissions::from_mode(0o640)).unwrap();
         let mut store = DocumentStore::default();
         let doc = store.open(&path).unwrap();
@@ -401,6 +408,7 @@ mod tests {
             fs::read(&path).unwrap(),
             "\u{feff}# 수정\r\n두 번째 줄\r\n".as_bytes()
         );
+        #[cfg(unix)]
         assert_eq!(
             fs::metadata(&path).unwrap().permissions().mode() & 0o777,
             0o640
@@ -497,6 +505,7 @@ mod tests {
         assert_eq!(fs::read(path).unwrap(), [0xff, 0xfe]);
     }
 
+    #[cfg(unix)]
     #[test]
     fn symlink_document_saves_target_without_destroying_link() {
         let dir = tempfile::tempdir().unwrap();
@@ -551,7 +560,10 @@ mod tests {
             .resolve_image(path, image.to_str().unwrap())
             .unwrap()
             .is_none());
-        symlink(dir.path().join("outside.png"), folder.join("escape.png")).unwrap();
-        assert!(store.resolve_image(path, "escape.png").unwrap().is_none());
+        #[cfg(unix)]
+        {
+            symlink(dir.path().join("outside.png"), folder.join("escape.png")).unwrap();
+            assert!(store.resolve_image(path, "escape.png").unwrap().is_none());
+        }
     }
 }

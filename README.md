@@ -1,14 +1,14 @@
-# 마크다운 — Notion처럼 편집하는 Mac용 Markdown 앱
+# 마크다운 — Notion처럼 편집하는 Mac·Windows용 Markdown 앱
 
-내 컴퓨터의 `.md` 파일을 Notion 페이지처럼 블록 단위로 편집하는 macOS 앱입니다.
+내 컴퓨터의 `.md` 파일을 Notion 페이지처럼 블록 단위로 편집하는 macOS·Windows 앱입니다.
 메뉴, 단축키, 간격, 색은 Notion 화면을 직접 측정한 값에 맞췄습니다.
 앱에서 복사한 블록을 Notion에 붙여 넣으면 콜아웃·토글·색이 그대로 유지됩니다.
 
 > 이 앱은 Notion Labs, Inc.와 관계가 없는 비공식 앱입니다. Notion은 Notion Labs, Inc.의 상표입니다.
 
-## 내려받기와 설치
+## 내려받기와 설치 (Mac)
 
-1. [Releases](../../releases/latest)에서 `Markdown-…-macOS-universal.zip`을 내려받습니다.
+1. [Releases](../../releases)에서 제목에 **(Mac용)**이 붙은 릴리스의 `Markdown-…-macOS-universal.zip`을 내려받습니다.
 2. zip 파일을 두 번 눌러 압축을 풉니다.
 3. `마크다운.app`을 `응용 프로그램` 폴더로 옮깁니다.
 
@@ -41,6 +41,41 @@
 3. "다음으로 열기"에서 `마크다운`을 고릅니다.
 4. **모두 변경**을 누릅니다.
 
+## 내려받기와 설치 (Windows)
+
+1. [Releases](../../releases)에서 제목에 **(Windows용)**이 붙은 릴리스를 엽니다.
+2. PC에 맞는 설치 파일을 내려받습니다.
+   - 대부분의 PC(Intel·AMD): `Markdown-…-Windows-x64-setup.exe`
+   - ARM PC(Snapdragon 등): `Markdown-…-Windows-arm64-setup.exe`
+3. 설치 파일을 실행합니다. 관리자 권한 없이 지금 사용자에게 설치됩니다.
+4. 시작 메뉴에서 **마크다운**을 엽니다.
+
+PC 종류는 설정 → 시스템 → 정보의 "시스템 종류"에서 봅니다. "x64 기반 프로세서"면 x64, "ARM 기반 프로세서"면 arm64입니다.
+
+Windows 11(ARM64)에서 확인했습니다. x64 설치 파일은 ARM64 Windows의 x64 에뮬레이션에서 확인했습니다.
+
+### 설치할 때 경고가 뜨는 경우
+
+이 설치 파일은 코드 서명을 받지 않았습니다. 그래서 "Windows의 PC 보호" 창이 뜰 수 있습니다.
+
+1. 창에서 **추가 정보**를 누릅니다.
+2. **실행**을 누릅니다.
+
+### `.md` 파일을 이 앱으로 열기 (Windows)
+
+설치하면 `.md`·`.markdown` 파일이 이 앱에 연결됩니다. 다른 앱이 이미 기본 앱이면 아래처럼 바꿉니다.
+
+1. 파일 탐색기에서 `.md` 파일을 오른쪽 클릭합니다.
+2. **연결 프로그램** → **다른 앱 선택**을 고릅니다.
+3. `마크다운`을 고르고 **항상**을 누릅니다.
+
+### Mac판과 다른 점
+
+- 단축키는 ⌘ 대신 Ctrl을 씁니다. 예: 저장 Ctrl+S, 찾기 Ctrl+F, 창 닫기 Ctrl+W, 종료 Ctrl+Q.
+- 창에 메뉴 막대가 없습니다. 메뉴 기능은 같은 단축키로 씁니다.
+- 새로고침(F5)과 인쇄(Ctrl+P)는 꺼져 있습니다. 브라우저 기능이라 편집 중인 내용이 사라질 수 있기 때문입니다.
+- Notion으로 복사할 때 클립보드에 쓰는 형식이 Chrome과 같은 것을 확인했습니다. Windows용 Notion 앱에 직접 붙여 넣는 것은 아직 확인하지 않았습니다.
+
 ## 할 수 있는 것
 
 - **블록**: 문단, 제목 1~4, 토글 제목, 글머리·번호·할 일 목록, 토글, 인용, 콜아웃, 코드, 블록 수식, 구분선, 표, 이미지, 목차, 다단
@@ -66,7 +101,7 @@
 
 ## 소스에서 직접 빌드하기
 
-필요한 것은 아래와 같습니다.
+Mac에서 필요한 것은 아래와 같습니다.
 
 - macOS 12 이상, Xcode Command Line Tools
 - Node.js 22
@@ -89,6 +124,23 @@ npx tauri build --bundles app --target universal-apple-darwin
 ```
 
 결과는 `src-tauri/target/universal-apple-darwin/release/bundle/macos/마크다운.app`에 생깁니다.
+
+### Windows에서 빌드하기
+
+필요한 것은 아래와 같습니다. Windows 11에서 빌드와 Rust 테스트를 확인했습니다.
+
+- Visual Studio 2022 Build Tools("C++를 사용한 데스크톱 개발")
+- Node.js 22
+- Rust 1.88 이상([rustup](https://rustup.rs))
+
+```powershell
+npm ci
+npm test
+npm run test:native
+npx tauri build
+```
+
+결과는 `src-tauri\target\release\bundle\nsis\`에 설치 파일(`마크다운_…-setup.exe`)로 생깁니다.
 
 ## 라이선스
 

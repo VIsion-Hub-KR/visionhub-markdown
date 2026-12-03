@@ -94,4 +94,38 @@ describe('document links', () => {
     expect(resolveDocumentLink('/a/문서.md', 'https://example.com/doc.md')).toBeNull();
     expect(resolveDocumentLink('/a/문서.md', 'bad%ZZ.md')).toBeNull();
   });
+  it('keeps POSIX resolution: root clamp, absolute href, backslash as a file name character', () => {
+    expect(resolveDocumentLink('/a/b/문서.md', '../../../x.md')).toBe('/x.md');
+    expect(resolveDocumentLink('/a/문서.md', '/root/./x.md?q=1')).toBe('/root/x.md');
+    expect(resolveDocumentLink('/a/문서.md', 'sub\\x.md')).toBe('/a/sub\\x.md');
+    expect(resolveDocumentLink('/a/문서.md', '//host/x.md')).toBeNull();
+    expect(resolveDocumentLink('/a/문서.md', 'x.txt')).toBeNull();
+  });
+  it('resolves links in a Windows document against its folder, joined with \\ and kept on its drive or share', () => {
+    const doc = 'C:\\Users\\User\\문서\\a.md';
+    expect(resolveDocumentLink(doc, 'b.md')).toBe('C:\\Users\\User\\문서\\b.md');
+    expect(resolveDocumentLink(doc, './하위/b.md#제목')).toBe('C:\\Users\\User\\문서\\하위\\b.md');
+    expect(resolveDocumentLink(doc, '../다른/b.md')).toBe('C:\\Users\\User\\다른\\b.md');
+    expect(resolveDocumentLink(doc, '..\\다른\\b.md')).toBe('C:\\Users\\User\\다른\\b.md');
+    expect(resolveDocumentLink(doc, '../%EC%83%88%20%EB%AC%B8%EC%84%9C.md')).toBe('C:\\Users\\User\\새 문서.md');
+    expect(resolveDocumentLink(doc, '..%5C%EB%8B%A4%EB%A5%B8%5Cb.md')).toBe('C:\\Users\\User\\다른\\b.md');
+    expect(resolveDocumentLink(doc, '../../../../../x.md')).toBe('C:\\x.md');
+    expect(resolveDocumentLink(doc, '/notes/x.md')).toBe('C:\\notes\\x.md');
+    expect(resolveDocumentLink(doc, '\\notes\\x.md')).toBe('C:\\notes\\x.md');
+    expect(resolveDocumentLink('C:\\a.md', '../b.md')).toBe('C:\\b.md');
+    expect(resolveDocumentLink('d:/notes/a.md', 'b.md')).toBe('d:\\notes\\b.md');
+  });
+  it('keeps a UNC document on its share', () => {
+    const doc = '\\\\server\\share\\팀\\a.md';
+    expect(resolveDocumentLink(doc, 'b.md')).toBe('\\\\server\\share\\팀\\b.md');
+    expect(resolveDocumentLink(doc, '../../../x.md')).toBe('\\\\server\\share\\x.md');
+    expect(resolveDocumentLink(doc, '/x.md')).toBe('\\\\server\\share\\x.md');
+  });
+  it('returns null on Windows for schemes, other drives or shares, stream names and bad input', () => {
+    const doc = 'C:\\Users\\User\\문서\\a.md';
+    for (const href of ['javascript:alert(1)', 'https://example.com/doc.md', 'D:\\x.md', 'D:/x.md', './a.md:b.md', 'a%3Ab.md', '\\\\other\\share\\x.md', '%5C%5Cother%5Cx.md', '//host/x.md', 'bad%ZZ.md', 'x.txt']) {
+      expect(resolveDocumentLink(doc, href), href).toBeNull();
+    }
+    expect(resolveDocumentLink('\\\\server\\a.md', 'b.md')).toBeNull(); // no share name
+  });
 });

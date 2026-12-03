@@ -2,6 +2,8 @@ mod clipboard;
 mod document;
 mod shared;
 mod linked;
+#[cfg(any(windows, test))]
+mod windows_webview;
 
 use document::{DocumentStore, FileError, NativeDocument};
 use std::{
@@ -12,10 +14,9 @@ use std::{
         Mutex,
     },
 };
-use tauri::{
-    menu::{Menu, MenuItem, PredefinedMenuItem, Submenu},
-    AppHandle, Emitter, Manager, State, WebviewWindow,
-};
+#[cfg(target_os = "macos")]
+use tauri::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu};
+use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
 use tauri_plugin_dialog::DialogExt;
 
 #[derive(Default)]
@@ -220,7 +221,21 @@ async fn open_external(url: String) -> Result<(), FileError> {
         }
         Ok(())
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::{UI::Shell::ShellExecuteW, UI::WindowsAndMessaging::SW_SHOWNORMAL};
+        let wide = |text: &str| text.encode_utf16().chain(Some(0)).collect::<Vec<u16>>();
+        let (verb, target) = (wide("open"), wide(parsed.as_str()));
+        // ShellExecuteW reports success with a value greater than 32.
+        let result = unsafe {
+            ShellExecuteW(std::ptr::null_mut(), verb.as_ptr(), target.as_ptr(), std::ptr::null(), std::ptr::null(), SW_SHOWNORMAL)
+        };
+        if result as usize <= 32 {
+            return Err(FileError::new("OPEN_ERROR", "링크를 열지 못했습니다."));
+        }
+        Ok(())
+    }
+    #[cfg(not(any(target_os = "macos", windows)))]
     Err(FileError::new(
         "UNSUPPORTED_PLATFORM",
         "이 앱은 macOS용입니다.",
@@ -251,11 +266,32 @@ fn queue_paths_to(app: &AppHandle, label: &str, paths: impl IntoIterator<Item = 
     }
     let _ = app.emit_to(label, "open-paths", paths);
     if let Some(window) = app.get_webview_window(label) {
+        #[cfg(windows)]
+        let _ = window.unminimize();
         let _ = window.show();
         let _ = window.set_focus();
     }
 }
 
+// A second launch (file double-click, CLI) forwards its arguments here and exits.
+#[cfg(windows)]
+fn open_from_second_instance(app: &AppHandle, argv: Vec<String>, cwd: String) {
+    let paths: Vec<PathBuf> = argv
+        .into_iter()
+        .skip(1)
+        .map(|arg| Path::new(&cwd).join(arg))
+        .filter(|path| document::is_markdown(path))
+        .collect();
+    if !paths.is_empty() {
+        queue_paths(app, paths);
+    } else if let Some(window) = linked::active_label(app).and_then(|label| app.get_webview_window(&label)) {
+        let _ = window.unminimize();
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
+}
+
+#[cfg(target_os = "macos")]
 fn build_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     let application = Submenu::with_items(
         app,
@@ -345,7 +381,11 @@ fn build_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
 }
 
 pub fn run() {
-    let app = tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    // Must be the first plugin so a second instance exits before creating windows.
+    #[cfg(windows)]
+    let builder = builder.plugin(tauri_plugin_single_instance::init(open_from_second_instance));
+    let app = builder
         .manage(AppState::default())
         .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
@@ -369,12 +409,19 @@ pub fn run() {
             linked::shared_replace,
             linked::shared_discard,
             linked::shared_detach,
+            linked::window_shortcut,
             open_external,
             clipboard::clipboard_write_rich,
             clipboard::clipboard_read_rich,
         ])
         .setup(|app| {
+            // Windows keeps the Mac look: no in-window menu bar; the frontend handles shortcuts.
+            #[cfg(target_os = "macos")]
             app.set_menu(build_menu(app.handle())?)?;
+            #[cfg(windows)]
+            if let Some(window) = app.get_webview_window("main") {
+                windows_webview::prepare_webview(&window);
+            }
             // CLI/direct binary launches may supply paths; Finder launches arrive
             // via RunEvent::Opened and are retained until the frontend subscribes.
             queue_paths(app.handle(), std::env::args_os().skip(1).map(PathBuf::from));
@@ -450,6 +497,8 @@ mod tests {
         assert_eq!(result, vec![true, true, false, false, false, false]);
     }
 
+    // Builds a POSIX "../" path from the filesystem root.
+    #[cfg(unix)]
     #[test]
     fn existing_paths_rejects_a_relative_path_even_when_it_resolves_to_a_file() {
         let dir = tempfile::tempdir().unwrap();

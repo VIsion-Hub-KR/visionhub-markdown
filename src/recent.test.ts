@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { forgetRecentFile, readRecentFiles, rememberRecentFile, RECENT_FILES_KEY } from './recent';
+import { folderLabel, forgetRecentFile, parentFolder, readRecentFiles, rememberRecentFile, RECENT_FILES_KEY } from './recent';
 
 beforeEach(() => localStorage.clear());
 describe('recent document persistence', () => {
@@ -36,5 +36,28 @@ describe('recent document persistence', () => {
     expect(forgetRecentFile('/missing.md').map(file => file.path)).toEqual(['/third.md','/first.md']);
     const spy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('quota'); });
     try { expect(forgetRecentFile('/first.md').map(file => file.path)).toEqual(['/third.md']); } finally { spy.mockRestore(); }
+  });
+  it('keeps absolute Windows drive and UNC paths and still drops relative ones', () => {
+    localStorage.setItem(RECENT_FILES_KEY, JSON.stringify([
+      { path: 'C:\\Users\\User\\Documents\\a.md', name: 'a.md' }, { path: 'd:/notes/b.markdown', name: 'b.markdown' }, { path: '\\\\server\\share\\팀\\c.md', name: 'c.md' },
+      { path: 'C:relative.md', name: 'bad' }, { path: 'docs\\d.md', name: 'bad' }, { path: 'javascript:alert(1).md', name: 'bad' }, { path: 'C:\\Users\\User\\Documents\\a.md', name: 'duplicate' },
+    ]));
+    expect(readRecentFiles().map(file => file.path)).toEqual(['C:\\Users\\User\\Documents\\a.md', 'd:/notes/b.markdown', '\\\\server\\share\\팀\\c.md']);
+    rememberRecentFile({ path: 'E:\\new.md', name: 'new.md' });
+    expect(readRecentFiles().map(file => file.path)).toEqual(['E:\\new.md', 'C:\\Users\\User\\Documents\\a.md', 'd:/notes/b.markdown', '\\\\server\\share\\팀\\c.md']);
+  });
+  it('labels the parent folders with the path\'s own separator', () => {
+    expect(folderLabel('/Users/me/Documents/영상/a.md')).toBe('Documents/영상');
+    expect(folderLabel('/first.md')).toBe('/');
+    expect(folderLabel('C:\\Users\\User\\Documents\\영상\\a.md')).toBe('Documents\\영상');
+    expect(folderLabel('C:\\Docs\\a.md')).toBe('C:\\Docs');
+    expect(folderLabel('C:\\a.md')).toBe('C:\\');
+    expect(folderLabel('C:/Users/me/a.md')).toBe('Users/me');
+    expect(folderLabel('\\\\server\\share\\팀\\a.md')).toBe('share\\팀');
+    expect(parentFolder('/Users/me/a.md')).toBe('/Users/me');
+    expect(parentFolder('/first.md')).toBe('/');
+    expect(parentFolder('C:\\Users\\User\\Documents\\a.md')).toBe('C:\\Users\\User\\Documents');
+    expect(parentFolder('C:\\a.md')).toBe('C:\\');
+    expect(parentFolder('\\\\server\\share\\a.md')).toBe('\\\\server\\share');
   });
 });
