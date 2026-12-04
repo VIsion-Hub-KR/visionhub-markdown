@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const bus = vi.hoisted(() => ({ invoke: vi.fn() }));
 vi.mock('@tauri-apps/api/core', () => ({ invoke: bus.invoke }));
-import { clipboardFlavors, readRichClipboard, writeRichClipboard } from './native';
+import { clipboardFlavors, copyRichClipboard, readRichClipboard, writePlainClipboard, writeRichClipboard } from './native';
 import { NOTION_BLOCKS_TYPE, NOTION_TEXT_TYPE } from './notionJson';
 
 // Fake copy/paste event: no real system clipboard is touched.
@@ -69,4 +69,52 @@ it('builds all three flavors from one selection', () => {
   expect(result.html).toBe('<p>글</p>');
   expect(result.notionText).toBeNull();
   expect(JSON.parse(result.notionJson!).blocks[0].blockSubtree.block[JSON.parse(result.notionJson!).blocks[0].blockId].value.properties).toEqual({ title: [['글']] });
+});
+
+describe('writePlainClipboard — code toolbar copy (부록6D D2-03)', () => {
+  it('in the app writes plain text only through the native pasteboard', async () => {
+    (window as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__ = {};
+    await writePlainClipboard('const a = 1\nconst b = 2');
+    expect(bus.invoke).toHaveBeenCalledExactlyOnceWith('clipboard_write_rich', { plain: 'const a = 1\nconst b = 2', html: '', notionJson: '', notionText: '' });
+  });
+  it('in a browser uses navigator.clipboard (a button click is a user gesture)', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    await writePlainClipboard('abc');
+    expect(writeText).toHaveBeenCalledExactlyOnceWith('abc');
+    expect(bus.invoke).not.toHaveBeenCalled();
+  });
+});
+
+describe('copyRichClipboard — toolbar "페이지 전체 복사"', () => {
+  // A browser copy command fires a fake copy event here: no real system clipboard is touched.
+  const execCommand = (data: Record<string, string>, allowed = true) => vi.fn((command: string) => {
+    if (!allowed || command !== 'copy') return false;
+    const event = new Event('copy', { bubbles: true, cancelable: true });
+    Object.defineProperty(event, 'clipboardData', { value: { setData: (type: string, value: string) => { data[type] = value; } } });
+    document.body.dispatchEvent(event);
+    return true;
+  });
+  afterEach(() => { delete (document as { execCommand?: unknown }).execCommand; });
+
+  it('in the app writes every flavor natively', async () => {
+    (window as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__ = {};
+    await copyRichClipboard(flavors);
+    expect(bus.invoke).toHaveBeenCalledExactlyOnceWith('clipboard_write_rich', { ...flavors, notionText: '' });
+  });
+  it('in a browser runs a copy command whose event carries every flavor; no other copy handler runs', async () => {
+    const data: Record<string, string> = {}, other = vi.fn(), command = execCommand(data);
+    Object.defineProperty(document, 'execCommand', { configurable: true, value: command });
+    document.body.addEventListener('copy', other);
+    await copyRichClipboard(flavors);
+    document.body.removeEventListener('copy', other);
+    expect(command).toHaveBeenCalledExactlyOnceWith('copy');
+    expect(data).toEqual({ 'text/plain': '- 글', 'text/html': '<ul><li>글</li></ul>', [NOTION_BLOCKS_TYPE]: '{"blocks":[]}' });
+    expect(other).not.toHaveBeenCalled();
+    expect(bus.invoke).not.toHaveBeenCalled();
+  });
+  it('a refused copy command rejects', async () => {
+    Object.defineProperty(document, 'execCommand', { configurable: true, value: execCommand({}, false) });
+    await expect(copyRichClipboard(flavors)).rejects.toThrow('복사');
+  });
 });

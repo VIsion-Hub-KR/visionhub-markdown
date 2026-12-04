@@ -1067,3 +1067,9 @@
   transition: background 0.02s ease-in;
 }
 .nb-icon-picker-cell:is(:hover, [data-active]) { background: var(--nb-hover); }
+
+/* 아래 알림 — 부록6D D2-03 "코드 복사 완료": 화면 아래 가운데, 바닥에서 28px, 약 112×43(14px 글자).
+   색·모서리는 측정 안 함 → 같은 화면의 안내 풍선 색(--nb-tooltip-*)을 씀(inference). */
+.nb-toast { position: fixed; left: 50%; bottom: 28px; z-index: 1000; transform: translateX(-50%); padding: 12px 16px; border-radius: 8px;
+  background: var(--nb-tooltip-bg); color: var(--nb-tooltip-text); font-size: 14px; line-height: 19px; white-space: nowrap; pointer-events: none;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.16); animation: nb-fade 0.15s ease-out; }

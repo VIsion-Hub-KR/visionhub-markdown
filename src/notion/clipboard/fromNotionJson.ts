@@ -3,7 +3,7 @@
 import type { Mark, Node as PMNode, Schema } from '@milkdown/kit/prose/model';
 import { dateFromNotion, dateSource, pageMentionSource, pageUuid } from '../markdown/mention';
 import { bulletFormat, canHaveChildren, createBlock, normalizeColor, notionSchema, type TableCol } from '../schema';
-import { notionLanguage } from './notionJson';
+import { HEADING_COLORS, notionLanguage } from './notionJson';
 
 type Value = { id?: string; type?: string; alive?: boolean; properties?: Record<string, unknown>; format?: Record<string, unknown>; content?: unknown };
 type BlockMap = Record<string, { value?: Value } | undefined>;
@@ -131,8 +131,10 @@ class Reader {
     const kids = () => this.blocks(this.childIds(value), seen);
     const type = text(value.type);
     if (type in HEADINGS) {
-      const toggle = format.toggleable === true;
-      return this.make('heading', { color, level: HEADINGS[type], toggle, open: false }, title(), kids());
+      const toggle = format.toggleable === true, level = HEADINGS[type];
+      // The app's own heading color (HEADING_COLORS) is an uncolored heading: the file keeps no color.
+      const own = color === normalizeColor(HEADING_COLORS[level] ?? '') ? null : color;
+      return this.make('heading', { color: own, level, toggle, open: false }, title(), kids());
     }
     switch (type) {
       case 'text': return this.make('paragraph', { color }, title(), kids());

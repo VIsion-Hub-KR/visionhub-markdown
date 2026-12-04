@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type MouseEvent } from 'react';
 import { editorText } from '../markdown/document';
 import { resolveLocalImage } from '../native';
+import { clipboardFlavors, copyRichClipboard, writePlainClipboard } from './clipboard/native';
 import { createNotionEditor, type NotionEditorInstance, type NotionTheme } from './editor/createEditor';
 import { headingAnchorsPlugin, type DocumentHeading } from './editor/headingAnchors';
 import { parseNotionMarkdown } from './markdown';
@@ -26,6 +27,8 @@ type Props = {
   onLink?: (href: string) => void;
   /** Page title above the document (the file name); display only, outside the editable document and never saved. */
   title?: string;
+  /** Hands the app "copy the whole page" (toolbar): every block in the copy formats, then the bottom toast. null on unmount. */
+  onCopyPageReady?: (copy: (() => Promise<void>) | null) => void;
 };
 
 /** Same image policy as the reader: https and inline data images directly, relative paths through the app. */
@@ -38,11 +41,19 @@ function imageResolver(documentPath: string | undefined) {
 }
 
 /** Notion-style block editor with the props of components/VisualEditor; `editable={false}` is the reading view. */
-export function NotionEditor({ source, onChange, onError, onSnapshotReady, editable = true, theme = 'light', documentPath, onHeadings, onReady, onLink, title }: Props) {
+export function NotionEditor({ source, onChange, onError, onSnapshotReady, editable = true, theme = 'light', documentPath, onHeadings, onReady, onLink, title, onCopyPageReady }: Props) {
   const docRef = useRef<HTMLDivElement>(null);
   const editor = useRef<NotionEditorInstance | null>(null);
   const onChangeRef = useRef(onChange);
   const onErrorRef = useRef(onError);
+  // Bottom toast after the code toolbar copy (부록6D D2-03 "코드 복사 완료", bottom centre). 2 s: inference (not measured).
+  const [toast, setToast] = useState<{ id: number; text: string } | null>(null);
+  useEffect(() => { if (!toast) return; const timer = setTimeout(() => setToast(null), 2000); return () => clearTimeout(timer); }, [toast]);
+  const copyText = (text: string, notice?: string) => {
+    writePlainClipboard(text).then(
+      () => { if (notice) setToast({ id: Date.now(), text: notice }); },
+      error => onErrorRef.current(`클립보드에 복사하지 못했습니다. ${String(error)}`));
+  };
   const onHeadingsRef = useRef(onHeadings);
   const onReadyRef = useRef(onReady);
   const onLinkRef = useRef(onLink);
@@ -70,7 +81,7 @@ export function NotionEditor({ source, onChange, onError, onSnapshotReady, edita
         editable,
         theme,
         changeDelay: 120,
-        hooks: inline.with({ resolveImage: imageResolver(documentPath), openBlockMenu }),
+        hooks: inline.with({ resolveImage: imageResolver(documentPath), openBlockMenu, copyText }),
         plugins: [headingAnchorsPlugin(headings => onHeadingsRef.current?.(headings))],
         onChange: markdown => {
           if (disposed || !armed.current || markdown === current.latest) return;
@@ -87,12 +98,16 @@ export function NotionEditor({ source, onChange, onError, onSnapshotReady, edita
         const markdown = instance.getMarkdown();
         return markdown === current.baseline ? current.original : markdown;
       });
+      // The page title is the file name, not document content: only the blocks are copied. The toast text: inference.
+      onCopyPageReady?.(() => copyRichClipboard(clipboardFlavors(instance.view.state.doc))
+        .then(() => { if (!disposed) setToast({ id: Date.now(), text: '페이지 복사 완료' }); }));
       onReadyRef.current?.();
     } catch (error) {
       onErrorRef.current(`편집기를 열지 못했습니다. 기존 내용은 그대로 유지했습니다. ${String(error)}`);
     }
     return () => {
       onSnapshotReady?.(null);
+      onCopyPageReady?.(null);
       setBridge(null);
       editor.current?.destroy(); // delivers a pending change first
       editor.current = null;
@@ -158,5 +173,6 @@ export function NotionEditor({ source, onChange, onError, onSnapshotReady, edita
     {title !== undefined && <h1 className="nb-page-title">{title}</h1>}
     <div ref={docRef} className="nb-doc" />
     <div className="nb-overlay"><SlashMenu bridge={bridge} /><BlockControls bridge={bridge} onEditIcon={inline.hooks.openIconPicker} /><InlineMenus controller={inline} bridge={bridge} /></div>
+    {toast && <div key={toast.id} className="nb-toast" role="status" aria-live="assertive">{toast.text}</div>}
   </div>;
 }

@@ -126,7 +126,14 @@ describe('fromNotionBlocksJson', () => {
     );
     expect(toMarkdown(fromNotionBlocksJson(json))).toBe(
       '<callout icon="📌" color="blue_bg">\n본문 <span color="red">빨강</span><span color="yellow_bg">노랑</span><b>굵게</b>\n\n- 안쪽 목록\n</callout>\n\n'
-      + '<quote color="red">\n빨간 인용\n</quote>\n\n<toggle>\n토글\n\n토글 자식\n</toggle>\n\n<h2 color="yellow_bg">\n노란 제목\n</h2>\n');
+      + '<quote color="red">\n빨간 인용\n</quote>\n\n<toggle>\n토글\n\n토글 자식\n</toggle>\n\n## 노란 제목\n'); // the app's own H2 color
+  });
+
+  it('a heading in its app color (H2 yellow, H3 blue, H4 gray) reads back uncolored: copy → paste in the app writes no color', () => {
+    const markdown = '## 노랑\n\n### 파랑\n\n#### 회색\n\n<h3 color="yellow_bg">\n노란 제목 3\n</h3>\n';
+    const json = toNotionBlocksJson(blocksOf(markdown));
+    expect(json.match(/"block_color":"\w+"/g)).toEqual(['"block_color":"yellow_background"', '"block_color":"blue_background"', '"block_color":"gray_background"', '"block_color":"yellow_background"']);
+    expect(toMarkdown(fromNotionBlocksJson(json))).toBe(markdown);
   });
 
   it('Notion record details: checked "Yes", list format, toggleable heading, code language name, old callout title, table columns', () => {

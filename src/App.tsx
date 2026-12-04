@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ChangeEvent } from 'react';
-import { Braces, Check, CopyPlus, FilePlus2, FileText, FolderOpen, List, Moon, MoreHorizontal, PanelLeft, PencilLine, RefreshCw, Save, Search, Sun, X } from 'lucide-react';
+import { Braces, Check, ClipboardCopy, CopyPlus, FilePlus2, FileText, FolderOpen, List, Moon, MoreHorizontal, PanelLeft, PencilLine, RefreshCw, Save, Search, Sun, X } from 'lucide-react';
 import { listen } from '@tauri-apps/api/event';
 import { FindBar } from './components/FindBar';
 import { applyUserEdit, editorText, resolveDocumentLink, richEditLimitations } from './markdown/document';
@@ -63,6 +63,8 @@ export default function App() {
   const guardResolver = useRef<((proceed: boolean) => void) | null>(null);
   const pendingOpenPaths = useRef<string[]>([]);
   const editorSnapshot = useRef<(() => string | null) | null>(null);
+  const pageCopy = useRef<(() => Promise<void>) | null>(null); // toolbar "페이지 전체 복사", from the mounted editor
+  const [pageCopyReady, setPageCopyReady] = useState(false);
   const pendingScroll = useRef<number | null>(null);
   const compositionActive = useRef(false);
   const shared = useRef<SharedSnapshot | null>(null);
@@ -118,6 +120,9 @@ export default function App() {
     }));
   }, []);
   const rememberDocumentScroll = () => { pendingScroll.current = document.getElementById('document-scroll')?.scrollTop ?? 0; };
+  const onPageCopyReady = useCallback((copy: (() => Promise<void>) | null) => { pageCopy.current = copy; setPageCopyReady(!!copy); }, []);
+  // The whole page in the copy formats (Notion's blocks JSON with the app heading colors), to paste into Notion at once.
+  const copyPage = () => { void pageCopy.current?.().catch(error => showError(`클립보드에 복사하지 못했습니다. ${errorMessage(error)}`)); };
   const onEditorSnapshotReady = useCallback((read: (() => string | null) | null) => {
     editorSnapshot.current = read;
     if (read) restoreDocumentScroll();
@@ -642,6 +647,7 @@ export default function App() {
         {session && <button className="button quiet save-button" title={shortcutText('저장하기 (⌘S)')} onClick={() => void save()} disabled={busy}><Save size={17} /><span>저장하기</span>{dirty && <span className="dirty-dot" aria-label="저장하지 않은 변경 사항" />}</button>}
       </div>
       <div className="toolbar-end">
+        {session && <button className="icon-button" aria-label="페이지 전체 복사" title="페이지 전체 복사" disabled={!pageCopyReady} onClick={copyPage}><ClipboardCopy size={18} /></button>}
         {session && <button className="icon-button" aria-label="찾기" title={shortcutText('찾기 (⌘F)')} onClick={find}><Search size={18} /></button>}
         {session && <button className="icon-button" aria-label="같은 문서 새 창" title="같은 문서 새 창" disabled={busy || !isNative()} onClick={() => void duplicate()}><CopyPlus size={18} /></button>}
         {session && <button className="icon-button" aria-label="새로고침" title={shortcutText('새로고침 (⌘R)')} aria-keyshortcuts={ariaShortcut('Meta+R')} disabled={busy || !session.document || !!(sharedInfo?.editor && sharedInfo.editor !== self.current)} onClick={() => void reload()}><RefreshCw size={18} /></button>}
@@ -669,8 +675,8 @@ export default function App() {
       })}</aside>}
       {outlineOpen && <aside className="outline" aria-label="문서 목차"><div className="outline-label">목차<button className="icon-button" aria-label="목차 닫기" onClick={() => setOutlineOpen(false)}><X size={14} /></button></div>{mode === 'read' && headings.length ? <nav>{headings.map(heading => <button key={heading.id} style={{ paddingLeft: `${12 + Math.max(heading.level - 1, 0) * 12}px` }} onClick={() => document.getElementById(heading.id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>{heading.text}</button>)}</nav> : <p className="outline-empty">{mode !== 'read' ? '읽기 모드에서 목차를 볼 수 있습니다.' : '제목을 추가하면 목차가 표시됩니다.'}</p>}</aside>}
       <main className={`document-scroll ${outlineOpen ? 'with-outline' : ''}`} id="document-scroll" onBeforeInputCapture={event => { if (handingOff.current) { event.preventDefault(); event.stopPropagation(); } }}>
-        {mode === 'read' && <article className="notion-page" aria-label="마크다운 읽기 화면"><Suspense fallback={<div className="document-body editor-loading" role="status">문서를 여는 중…</div>}><NotionEditor key={`${session.key}-read`} title={pageTitle(session.name)} source={session.draft} editable={false} theme={dark ? 'dark' : 'light'} documentPath={session.document?.path} onHeadings={setHeadings} onReady={restoreDocumentScroll} onLink={href => void followLink(href)} onChange={ignoreReadChange} onError={showError} /></Suspense></article>}
-        {mode === 'edit' && <div className="notion-page"><Suspense fallback={<div className="document-body editor-loading" role="status">편집기를 여는 중…</div>}><NotionEditor key={`${session.key}-edit`} title={pageTitle(session.name)} source={session.draft} theme={dark ? 'dark' : 'light'} documentPath={session.document?.path} onChange={updateContent} onSnapshotReady={onEditorSnapshotReady} onError={message => { collectEditorChanges(); setMode('read'); showError(message); }} /></Suspense></div>}
+        {mode === 'read' && <article className="notion-page" aria-label="마크다운 읽기 화면"><Suspense fallback={<div className="document-body editor-loading" role="status">문서를 여는 중…</div>}><NotionEditor key={`${session.key}-read`} title={pageTitle(session.name)} source={session.draft} editable={false} theme={dark ? 'dark' : 'light'} documentPath={session.document?.path} onHeadings={setHeadings} onReady={restoreDocumentScroll} onLink={href => void followLink(href)} onChange={ignoreReadChange} onError={showError} onCopyPageReady={onPageCopyReady} /></Suspense></article>}
+        {mode === 'edit' && <div className="notion-page"><Suspense fallback={<div className="document-body editor-loading" role="status">편집기를 여는 중…</div>}><NotionEditor key={`${session.key}-edit`} title={pageTitle(session.name)} source={session.draft} theme={dark ? 'dark' : 'light'} documentPath={session.document?.path} onChange={updateContent} onSnapshotReady={onEditorSnapshotReady} onCopyPageReady={onPageCopyReady} onError={message => { collectEditorChanges(); setMode('read'); showError(message); }} /></Suspense></div>}
         {mode === 'source' && <div className="source-wrapper"><div className="source-label"><Braces size={15} />Markdown 원문<span>문법과 확장 블록을 그대로 편집합니다.</span></div><textarea key={`${session.key}-source`} aria-label="마크다운 원문 편집" className="source-editor" spellCheck={false} value={editorText(session.draft)} placeholder="# 새로운 문서" onChange={event => updateContent(event.target.value)} /></div>}
       </main>
     </div>}

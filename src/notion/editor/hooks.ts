@@ -22,8 +22,8 @@ export interface NotionHooks {
   openDateEditor?(context: HookContext & { source: string }): void;
   /** Empty image placeholder click. */
   openImagePicker?(context: HookContext): void;
-  /** Code toolbar copy button. REA 부록6D D2-03 */
-  copyText?(text: string): void;
+  /** Code toolbar copy button (`notice` = toast after copying, "코드 복사 완료"). REA 부록6D D2-03 */
+  copyText?(text: string, notice?: string): void;
   /** Image src → displayable URL. Relative paths need the document folder (App: native resolveLocalImage). */
   resolveImage?(src: string): string | null | Promise<string | null>;
 }

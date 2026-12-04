@@ -8,7 +8,9 @@ const mock = vi.hoisted(() => ({
   menuListener: undefined as undefined | ((event: { payload: string }) => void),
   closeListener: undefined as undefined | ((quitting?: boolean) => void),
   openPath: vi.fn(), saveDocument: vi.fn(), saveDocumentAs: vi.fn(), confirmClose: vi.fn(), openExternal: vi.fn(), resolveLocalImage: vi.fn(),
+  invoke: vi.fn(),
 }));
+vi.mock('@tauri-apps/api/core', () => ({ invoke: mock.invoke })); // native pasteboard: no real clipboard is touched
 vi.mock('@tauri-apps/api/event', () => ({ listen: async (name: string, callback: typeof mock.menuListener) => { if (name === 'menu-action') mock.menuListener = callback; return () => {}; } }));
 vi.mock('./native', () => ({
   isNative: () => true,
@@ -67,6 +69,28 @@ describe('App with the Notion editor', () => {
     expect(mock.resolveLocalImage).toHaveBeenCalledWith('/docs/문서.md', '그림.png');
     expect(doc().querySelector('img')?.getAttribute('src')).toBe('asset://그림.png');
     expect(host.querySelector('.nb-handle, .nb-toolbar')).toBeNull();
+  });
+
+  it('"페이지 전체 복사" writes the whole page with its heading colors, while reading and while editing; a failure shows an error', async () => {
+    mock.invoke.mockResolvedValue(undefined);
+    await act(async () => { root.render(<App />); });
+    const copyPage = () => act(async () => { host.querySelector<HTMLButtonElement>('[aria-label="페이지 전체 복사"]')!.click(); await new Promise(resolve => setTimeout(resolve, 0)); });
+    await copyPage();
+    expect(mock.invoke).toHaveBeenCalledOnce();
+    const [command, flavors] = mock.invoke.mock.calls[0] as [string, { plain: string; html: string; notionJson: string; notionText: string }];
+    expect(command).toBe('clipboard_write_rich');
+    expect(flavors.plain).toContain('# 개요');
+    expect(flavors.plain).toContain('콜아웃 글');
+    expect(flavors.notionJson).toContain('"type":"header"');
+    expect(flavors.notionJson).toContain('"toggleable":true,"block_color":"yellow_background"'); // <toggle heading="h2">
+    expect(host.querySelector('.nb-toast')!.textContent).toBe('페이지 복사 완료');
+    await menu('toggle-edit');
+    await copyPage();
+    expect(mock.invoke).toHaveBeenCalledTimes(2);
+    mock.invoke.mockRejectedValue(new Error('pasteboard busy'));
+    await copyPage();
+    expect(host.querySelector('.notice.error')?.textContent).toContain('클립보드에 복사하지 못했습니다');
+    expect(doc().getAttribute('contenteditable')).toBe('true'); // a failed copy keeps editing
   });
 
   it('opening, reading, toggles, edit and back, and closing an unchanged file never dirties or writes it', async () => {

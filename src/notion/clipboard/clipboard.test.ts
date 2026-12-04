@@ -79,8 +79,8 @@ describe('Notion blocks-v3 JSON', () => {
     expect(top).toEqual([
       { type: 'header', properties: { title: [['h1']] } },
       { type: 'sub_header', properties: { title: [['h2']] }, format: { block_color: 'yellow_background' } },
-      { type: 'sub_sub_header', properties: { title: [['h3']] } },
-      { type: 'header_4', properties: { title: [['h4']] }, format: { toggleable: true } },
+      { type: 'sub_sub_header', properties: { title: [['h3']] }, format: { block_color: 'blue_background' } },
+      { type: 'header_4', properties: { title: [['h4']] }, format: { toggleable: true, block_color: 'gray_background' } },
       { type: 'numbered_list', properties: { title: [['하나']] }, format: { list_format: 'letters' } },
       { type: 'to_do', properties: { checked: [['Yes']], title: [['완료']] } },
       { type: 'to_do', properties: { title: [['할 일']] } },
@@ -95,6 +95,22 @@ describe('Notion blocks-v3 JSON', () => {
     ]);
     expect(values(json, 3).map(value => value.type)).toEqual(['header_4', 'text']);
     expect(values(json, 7).map(value => value.type)).toEqual(['toggle', 'text']);
+  });
+
+  it('an uncolored heading 2·3·4 carries the app heading color (yellow·blue·gray); heading 1 and a chosen color stay as they are', () => {
+    // 직접제작 요구사항 "제목 배경 필수 규칙" (2026-10-19): the app paints these headings, the file keeps no color.
+    const json = parse([
+      b(n('heading', { level: 1, toggle: false, open: false }, t('h1'))),
+      b(n('heading', { level: 2, toggle: false, open: false }, t('h2'))),
+      b(n('heading', { level: 3, toggle: false, open: false }, t('h3'))),
+      b(n('heading', { level: 4, toggle: false, open: false }, t('h4'))),
+      b(n('heading', { level: 2, toggle: true, open: true }, t('토글 h2'))),
+      b(n('heading', { level: 3, toggle: false, open: false, color: 'red' }, t('빨간 h3'))),
+    ]);
+    expect(json.blocks.map((_: unknown, index: number) => values(json, index)[0].format)).toEqual([
+      undefined, { block_color: 'yellow_background' }, { block_color: 'blue_background' }, { block_color: 'gray_background' },
+      { toggleable: true, block_color: 'yellow_background' }, { block_color: 'red' },
+    ]);
   });
 
   it('builds columns and simple tables', () => {

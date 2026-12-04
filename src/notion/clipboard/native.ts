@@ -32,6 +32,24 @@ export async function writeRichClipboard(data: RichClipboardData, event?: Clipbo
   else if (!transfer) throw new Error('복사는 복사 이벤트 안에서만 할 수 있습니다.');
 }
 
+// Plain text from a button (code toolbar copy, 부록6D D2-03): the app writes natively; a browser click is a user gesture.
+export async function writePlainClipboard(text: string): Promise<void> {
+  if (isNative()) await invoke('clipboard_write_rich', { plain: text, html: '', notionJson: '', notionText: '' });
+  else await navigator.clipboard.writeText(text);
+}
+
+// Whole blocks from a button (toolbar "페이지 전체 복사"): the app writes natively; in a browser a copy command carries every
+// flavor in its event, ahead of the editor's own copy handler.
+export async function copyRichClipboard(data: RichClipboardData): Promise<void> {
+  if (isNative()) return writeRichClipboard(data);
+  const copy: { written?: Promise<void> } = {};
+  const onCopy = (event: ClipboardEvent) => { event.stopImmediatePropagation(); copy.written = writeRichClipboard(data, event); };
+  document.addEventListener('copy', onCopy, true);
+  try { document.execCommand('copy'); } finally { document.removeEventListener('copy', onCopy, true); }
+  if (!copy.written) throw new Error('브라우저가 복사를 허용하지 않았습니다.');
+  await copy.written;
+}
+
 // In the app the native pasteboard is read, because WKWebView paste events do not expose
 // Chrome/Notion custom data. Call preventDefault on the paste event before awaiting this.
 export async function readRichClipboard(event?: ClipboardEvent): Promise<RichClipboardData> {

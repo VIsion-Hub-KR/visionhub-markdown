@@ -8,6 +8,10 @@ pub const NOTION_BLOCKS_TYPE: &str = "text/_notion-blocks-v3-production";
 pub const NOTION_TEXT_TYPE: &str = "text/_notion-text-production";
 #[cfg(target_os = "macos")]
 const WEB_CUSTOM_DATA: &str = "org.chromium.web-custom-data";
+// Aside (Chromium 158 fork) reads the same pickle only under its own type, so Notion
+// opened in Aside got plain HTML and lost heading colors. [측정 2026-12-04]
+#[cfg(target_os = "macos")]
+const ASIDE_WEB_CUSTOM_DATA: &str = "at.studio.AsideBrowser.web-custom-data";
 // Chromium's Windows clipboard format name for the same pickle bytes.
 #[cfg(windows)]
 const WEB_CUSTOM_DATA: &str = "Chromium Web Custom MIME Data Format";
@@ -179,7 +183,9 @@ mod mac {
             ok &= item.setString_forType(&NSString::from_str(&html), unsafe { NSPasteboardTypeHTML });
         }
         if let Some(custom) = custom {
-            ok &= item.setData_forType(&NSData::with_bytes(custom), &NSString::from_str(super::WEB_CUSTOM_DATA));
+            for kind in [super::WEB_CUSTOM_DATA, super::ASIDE_WEB_CUSTOM_DATA] {
+                ok &= item.setData_forType(&NSData::with_bytes(custom), &NSString::from_str(kind));
+            }
         }
         if !ok {
             return false;

@@ -2,6 +2,7 @@ import { TextSelection } from '@milkdown/kit/prose/state';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { NOTION_BLOCKS_TYPE } from './clipboard/notionJson';
 import type { NotionEditorInstance } from './editor/createEditor';
 import { NotionEditor } from './NotionEditor';
 
@@ -33,6 +34,56 @@ async function mount(props: Partial<Parameters<typeof NotionEditor>[0]> = {}) {
 const arm = (frame: HTMLElement) => act(async () => { frame.querySelector('.nb-doc')!.dispatchEvent(new Event('pointerdown', { bubbles: true })); });
 
 describe('NotionEditor (props of VisualEditor)', () => {
+  it('code toolbar copy writes the code text and shows "코드 복사 완료" at the bottom (부록6D D2-03)', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    const { onError } = await mount({ source: '```js\nconst a = 1\n```\n' });
+    const code = host.querySelector<HTMLElement>('.nb-code_block')!;
+    code.dispatchEvent(new MouseEvent('mouseenter'));
+    await act(async () => { code.querySelector<HTMLButtonElement>('[aria-label="복사하기"]')!.click(); await wait(0); });
+    expect(writeText).toHaveBeenCalledExactlyOnceWith('const a = 1');
+    const toast = host.querySelector<HTMLElement>('.nb-toast')!;
+    expect(toast.textContent).toBe('코드 복사 완료');
+    expect([toast.getAttribute('role'), toast.getAttribute('aria-live')]).toEqual(['status', 'assertive']);
+    expect(onError).not.toHaveBeenCalled();
+  });
+  it('a failed copy reports an error and shows no toast', async () => {
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: vi.fn().mockRejectedValue(new Error('denied')) } });
+    const { onError } = await mount({ source: '```js\nconst a = 1\n```\n' });
+    const code = host.querySelector<HTMLElement>('.nb-code_block')!;
+    code.dispatchEvent(new MouseEvent('mouseenter'));
+    await act(async () => { code.querySelector<HTMLButtonElement>('[aria-label="복사하기"]')!.click(); await wait(0); });
+    expect(onError).toHaveBeenCalledWith(expect.stringContaining('클립보드에 복사하지 못했습니다'));
+    expect(host.querySelector('.nb-toast')).toBeNull();
+  });
+  it('hands the app "페이지 전체 복사": every block in Notion copy format, then "페이지 복사 완료"; withdrawn on unmount', async () => {
+    const data: Record<string, string> = {};
+    Object.defineProperty(document, 'execCommand', { configurable: true, value: vi.fn(() => {
+      const event = new Event('copy', { bubbles: true, cancelable: true }); // fake copy event: no real clipboard
+      Object.defineProperty(event, 'clipboardData', { value: { setData: (type: string, value: string) => { data[type] = value; } } });
+      document.body.dispatchEvent(event);
+      return true;
+    }) });
+    let copyPage: (() => Promise<void>) | null = null;
+    const { onError } = await mount({ source: '## 안내\n\n본문\n\n### 순서\n', editable: false, onCopyPageReady: copy => { copyPage = copy; } });
+    await act(async () => { await copyPage!(); });
+    delete (document as { execCommand?: unknown }).execCommand;
+    expect(data['text/plain']).toContain('## 안내');
+    const blocks = JSON.parse(data[NOTION_BLOCKS_TYPE]).blocks as { blockId: string; blockSubtree: { block: Record<string, { value: { format?: unknown } }> } }[];
+    expect(blocks.map(entry => entry.blockSubtree.block[entry.blockId].value.format)).toEqual([{ block_color: 'yellow_background' }, undefined, { block_color: 'blue_background' }]);
+    expect(host.querySelector('.nb-toast')!.textContent).toBe('페이지 복사 완료');
+    expect(onError).not.toHaveBeenCalled();
+    await act(async () => { root.render(<div />); });
+    expect(copyPage).toBeNull();
+  });
+  it('a refused page copy rejects to the app and shows no toast', async () => {
+    Object.defineProperty(document, 'execCommand', { configurable: true, value: vi.fn(() => false) });
+    let copyPage: (() => Promise<void>) | null = null;
+    await mount({ onCopyPageReady: copy => { copyPage = copy; } });
+    await act(async () => { await expect(copyPage!()).rejects.toThrow('복사'); });
+    delete (document as { execCommand?: unknown }).execCommand;
+    expect(host.querySelector('.nb-toast')).toBeNull();
+  });
   it('renders .nb-editor[data-theme] with the ProseMirror .nb-doc and an empty .nb-overlay', async () => {
     const { frame } = await mount({ theme: 'dark' });
     expect(frame.getAttribute('data-theme')).toBe('dark');

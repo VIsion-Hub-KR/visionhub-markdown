@@ -231,7 +231,7 @@ class CodeView implements NodeView {
     this.toolbar = el('div', { class: 'nb-code-toolbar', contenteditable: 'false', role: 'toolbar', 'aria-label': '코드 블록 작업 표시줄' },
       this.button('언어 선택', `${notionLanguage(language)} ⌄`, anchor => { if (this.view.editable) this.hooks.openCodeLanguage?.({ view: this.view, pos: pos(), anchor, language: String(this.node.attrs.language ?? '') }); }),
       el('span', { 'aria-hidden': 'true', style: 'width:1px;height:16px;background:var(--nb-menu-sep)' }),
-      this.button('복사하기', '⧉', () => this.hooks.copyText?.(this.node.textContent)),
+      this.button('복사하기', '⧉', () => this.hooks.copyText?.(this.node.textContent, '코드 복사 완료')),
       wrapButton,
       this.button('더 보기', '⋯', anchor => { this.hooks.openBlockMenu?.(this.view, { pos: pos(), anchor }); }));
     this.dom.append(this.toolbar);

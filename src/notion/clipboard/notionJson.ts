@@ -121,6 +121,9 @@ export function richText(nodes: readonly PMJSON[] = []): RichText {
 
 // Heading 4 = header_4 (Notion DOM class notion-header_4-block). 검수3 M1~M4, CL_REA_notion_parts.json
 const HEADINGS = ['header', 'sub_header', 'sub_sub_header', 'header_4'];
+/** App rule: an uncolored heading 2·3·4 is painted yellow, blue, gray (editor.css; 직접제작 요구사항 "제목 배경 필수 규칙",
+ * 2026-10-19). The file keeps no color, so a copy writes it for Notion and a paste reads it back as no color. */
+export const HEADING_COLORS: Record<number, string> = { 2: 'yellow_background', 3: 'blue_background', 4: 'gray_background' };
 const BLOCK_TYPES: Record<string, string> = {
   bulleted: 'bulleted_list', numbered: 'numbered_list', todo: 'to_do', toggle: 'toggle', quote: 'quote', callout: 'callout', code_block: 'code',
   equation: 'equation', // inference: TeX in properties.title
@@ -224,6 +227,7 @@ function addBlock(item: BlockItem, map: BlockMap, newId: () => string): string {
     default: break; // the type alone (toggle, equation, divider, toc, column_list); paragraph and unknown blocks → text
   }
   if (attrs.color && node.type !== 'callout') format.block_color = notionColor(String(attrs.color));
+  else if (node.type === 'heading' && HEADING_COLORS[Number(attrs.level)]) format.block_color = HEADING_COLORS[Number(attrs.level)];
   if (title.length) properties.title = title;
   if (Object.keys(properties).length) value.properties = properties;
   if (Object.keys(format).length) value.format = format;
